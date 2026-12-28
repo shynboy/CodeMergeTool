@@ -756,6 +756,9 @@ public partial class MainViewModel : ObservableObject
         return (text.ToString(), reader.Peek() >= 0);
     }
 
+    // Scanning, merging and exporting all end here.
+    partial void OnIsBusyChanged(bool value) { if (!value) MemoryTrimmer.TrimSoon(); }
+
     partial void OnPartCountChanged(int value) => RefreshSelectionSummary();
     partial void OnModeChanged(ExportMode value) => RefreshSelectionSummary();
     partial void OnMaxCharactersPerFileChanged(int value) => RefreshSelectionSummary();

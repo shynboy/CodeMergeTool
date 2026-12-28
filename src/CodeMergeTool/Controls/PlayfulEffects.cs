@@ -44,7 +44,8 @@ public sealed class PlayfulEffects
     /// <summary>Puts the element back at rest at once.</summary>
     public void Stop()
     {
-        _playing?.Stop(_element);
+        // Removing it also frees its clocks. Stopping alone would keep those of every effect ever played.
+        _playing?.Remove(_element);
         _playing = null;
     }
 

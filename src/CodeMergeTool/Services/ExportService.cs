@@ -7,7 +7,9 @@ namespace CodeMergeTool.Services;
 
 public sealed class ExportService(ILogger<ExportService> logger) : IExportService
 {
-    private const int BufferSize = 64 * 1024;
+    private const int WriteBuffer = 64 * 1024;
+    /// <summary>One reader is made for each file. Larger buffers would go to the large object heap, which is cleaned so rarely that thousands of files add up.</summary>
+    private const int ReadBuffer = 16 * 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
     public async Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings, IReadOnlySet<int> leftOut,
@@ -20,7 +22,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
             if (leftOut.Contains(part)) return TextWriter.Null;
             var path = Path.Combine(settings.OutputFolder, OutputNaming.FileName(settings.OutputBaseName, settings.Mode, settings.Format, part));
             var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
-                BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                WriteBuffer, FileOptions.Asynchronous | FileOptions.SequentialScan);
             output.Add(path);
             return new StreamWriter(stream, Utf8);
         }, progress, cancellationToken);
@@ -63,7 +65,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
             await writer.EndAsync();
         }
 
-        var buffer = new char[BufferSize];
+        var buffer = new char[ReadBuffer];
         for (var index = 0; index < files.Count; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -76,7 +78,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
             try
             {
                 reader = new StreamReader(new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-                    BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan), Encoding.UTF8, true, BufferSize);
+                    bufferSize: 0, FileOptions.Asynchronous | FileOptions.SequentialScan), Encoding.UTF8, true, (int)Math.Clamp(file.Length, 1024, ReadBuffer));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); continue; }
 

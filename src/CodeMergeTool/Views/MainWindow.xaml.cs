@@ -55,6 +55,12 @@ public partial class MainWindow : Window
         ThemeManager.ApplyTitleBar(this);
     }
 
+    protected override void OnDeactivated(EventArgs e)
+    {
+        base.OnDeactivated(e);
+        MemoryTrimmer.TrimSoon();
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && _viewModel.HasProject)
