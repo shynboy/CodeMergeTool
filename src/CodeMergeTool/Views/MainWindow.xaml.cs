@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using CodeMergeTool.Models;
@@ -14,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly SettingsStore _settings = App.Services.GetRequiredService<SettingsStore>();
+    private readonly Dictionary<TextBlock, int> _figureColors = [];
 
     public MainWindow()
     {
@@ -59,6 +61,17 @@ public partial class MainWindow : Window
     }
 
     private void OnResetFileRows(object sender, MouseButtonEventArgs e) => ShareFileRows(AppSettings.DefaultImportFilesShare);
+
+    /// <summary>Gives a total that changed a random color that neither it nor another total has now.</summary>
+    private void OnFigureChanged(object? sender, DataTransferEventArgs e)
+    {
+        if (e.TargetObject is not TextBlock figure) return;
+        const int colors = 8;
+        var free = Enumerable.Range(0, colors).Except(_figureColors.Values).ToArray();
+        var color = free[Random.Shared.Next(free.Length)];
+        _figureColors[figure] = color;
+        figure.SetResourceReference(ForegroundProperty, $"FigureBrush{color}");
+    }
 
     private void OnToggleTheme(object sender, RoutedEventArgs e)
     {

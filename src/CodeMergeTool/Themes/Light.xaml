@@ -18,8 +18,13 @@
     <SolidColorBrush x:Key="SuccessTextBrush" Color="#14613A"/>
     <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FDF3DC"/>
     <SolidColorBrush x:Key="WarningTextBrush" Color="#7A4B00"/>
-    <!-- Totals -->
-    <SolidColorBrush x:Key="FilesFigureBrush" Color="#B45309"/>
-    <SolidColorBrush x:Key="SizeFigureBrush" Color="#0F766E"/>
-    <SolidColorBrush x:Key="OutputFigureBrush" Color="#7C3AED"/>
+    <!-- Totals take these at random, so each has to read well on SurfaceBrush. -->
+    <SolidColorBrush x:Key="FigureBrush0" Color="#B45309"/>
+    <SolidColorBrush x:Key="FigureBrush1" Color="#0F766E"/>
+    <SolidColorBrush x:Key="FigureBrush2" Color="#7C3AED"/>
+    <SolidColorBrush x:Key="FigureBrush3" Color="#2563EB"/>
+    <SolidColorBrush x:Key="FigureBrush4" Color="#BE123C"/>
+    <SolidColorBrush x:Key="FigureBrush5" Color="#15803D"/>
+    <SolidColorBrush x:Key="FigureBrush6" Color="#A21CAF"/>
+    <SolidColorBrush x:Key="FigureBrush7" Color="#0369A1"/>
 </ResourceDictionary>
