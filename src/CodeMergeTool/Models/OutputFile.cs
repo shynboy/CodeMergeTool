@@ -18,4 +18,7 @@ public sealed partial class OutputFile(string name, int part, TextSize size) : O
     public string TokenText => TokenEstimate.Shorten(Size.Tokens);
     public string SizeText => FileTreeNode.FormatSize(Size.Bytes);
     public string Details => $"{Name}\nAbout {Size.Tokens:N0} tokens, {Size.Characters:N0} characters, {SizeText}\nClick to preview this file without writing it";
+
+    // Screen readers read this for the list entry.
+    public override string ToString() => Name;
 }
