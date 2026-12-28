@@ -407,6 +407,46 @@
         </Setter>
     </Style>
 
+    <!-- Faces of buttons that nobody uses for a while -->
+    <DataTemplate x:Key="DrowsyFace">
+        <Canvas x:Name="Face" Width="20" Height="20">
+            <Ellipse Width="20" Height="20" Fill="#FFD34D" Stroke="#8A5A00" StrokeThickness="1"/>
+            <!-- Half closed eyes and a yawn. -->
+            <Path Data="M4,8 H8.4 M11.6,8 H16" Stroke="#5B3A00" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Path Data="M4.8,8 A1.5,1.8 0 0 0 7.8,8 Z M12.2,8 A1.5,1.8 0 0 0 15.2,8 Z" Fill="#5B3A00"/>
+            <Ellipse Canvas.Left="7.6" Canvas.Top="11.6" Width="4.8" Height="5.4" Fill="#5B3A00"/>
+        </Canvas>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True">
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.5"/></Storyboard></BeginStoryboard>
+                </DataTrigger.EnterActions>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+    <DataTemplate x:Key="AsleepFace">
+        <Canvas x:Name="Face" Width="20" Height="20">
+            <Ellipse Width="20" Height="20" Fill="#FFD34D" Stroke="#8A5A00" StrokeThickness="1"/>
+            <Path Data="M4,8.5 Q6,11.2 8,8.5 M12,8.5 Q14,11.2 16,8.5 M8.6,14 Q10,15.2 11.4,14" Stroke="#5B3A00" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <TextBlock x:Name="BigZ" Canvas.Left="-9" Canvas.Top="-2" Text="Z" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SleepBrush}"/>
+            <TextBlock x:Name="SmallZ" Canvas.Left="-16" Canvas.Top="4" Text="z" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SleepBrush}"/>
+        </Canvas>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True">
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.5"/></Storyboard></BeginStoryboard>
+                    <!-- Few frames, because this can go on for hours. -->
+                    <BeginStoryboard>
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True" Timeline.DesiredFrameRate="10">
+                            <DoubleAnimation Storyboard.TargetName="BigZ" Storyboard.TargetProperty="Opacity" From="1" To="0.15" Duration="0:0:1.4"/>
+                            <DoubleAnimation Storyboard.TargetName="SmallZ" Storyboard.TargetProperty="Opacity" From="0.15" To="1" Duration="0:0:1.4"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>

@@ -56,10 +56,24 @@
                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button Content="Choose folders" Margin="0,0,8,0" Command="{Binding BrowseRootCommand}"
-                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Open one or more folders as a project (Ctrl+O)"/>
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Open one or more folders as a project (Ctrl+O)">
+                <Button.Style>
+                    <!-- Without a project this is the button to press, so it asks for attention sooner. -->
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="controls:Sleepy.DrowsyAfter" Value="60"/>
+                        <Setter Property="controls:Sleepy.AsleepAfter" Value="120"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasProject}" Value="False">
+                                <Setter Property="controls:Sleepy.DrowsyAfter" Value="15"/>
+                                <Setter Property="controls:Sleepy.AsleepAfter" Value="30"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <TextBox Grid.Column="1" Text="{Binding FolderSummary, Mode=OneWay}" ToolTip="{Binding FolderList}" IsReadOnly="True" Tag="No folders chosen" Height="34" Padding="8,8"
                      AutomationProperties.Name="Project folders"/>
-            <Button Grid.Column="2" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
+            <Button Grid.Column="2" Margin="8,0,0,0" Padding="9,0" controls:Sleepy.DrowsyAfter="63" controls:Sleepy.AsleepAfter="124" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
                     ToolTip="Scan again and keep the current selection (F5)" AutomationProperties.Name="Scan again">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource RefreshIcon}"/>
             </Button>
@@ -271,7 +285,7 @@
                     </GridSplitter.Template>
                 </GridSplitter>
                 <!-- The files above become the files below. -->
-                <Button Grid.Row="1" Style="{StaticResource RoundButton}" HorizontalAlignment="Center" VerticalAlignment="Center" Command="{Binding ExportCommand}"
+                <Button Grid.Row="1" Style="{StaticResource RoundButton}" x:Name="ArrowButton" controls:Sleepy.DrowsyAfter="33" controls:Sleepy.AsleepAfter="65" HorizontalAlignment="Center" VerticalAlignment="Center" Command="{Binding ExportCommand}"
                         IsEnabled="{Binding CanExport}" ToolTip="Export: write the merged files (Ctrl+E)" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Export the selected files">
                     <Path Style="{StaticResource IconStyle}" Data="{StaticResource DownIcon}" StrokeThickness="1.8"/>
                 </Button>
@@ -602,14 +616,14 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0"
                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                    <Button Command="{Binding CopyCommand}" MinWidth="100" Height="38" Margin="0,0,8,0" AutomationProperties.Name="{Binding CopyLabel}"
+                    <Button Command="{Binding CopyCommand}" x:Name="CopyButton" controls:Sleepy.DrowsyAfter="30" controls:Sleepy.AsleepAfter="60" MinWidth="100" Height="38" Margin="0,0,8,0" AutomationProperties.Name="{Binding CopyLabel}"
                             IsEnabled="{Binding CanExport}" ToolTip="Copy the merged text to paste into a chat (Ctrl+Shift+C)">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource IconStyle}" Data="{StaticResource CopyIcon}" Margin="0,0,8,0"/>
                             <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button Content="Export" Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" MinWidth="120" Height="38"
+                    <Button Content="Export" Style="{StaticResource PrimaryButton}" x:Name="ExportButton" controls:Sleepy.DrowsyAfter="31" controls:Sleepy.AsleepAfter="62" Command="{Binding ExportCommand}" MinWidth="120" Height="38"
                             IsEnabled="{Binding CanExport}" ToolTip="Write the merged files (Ctrl+E)"/>
                 </StackPanel>
             </Grid>

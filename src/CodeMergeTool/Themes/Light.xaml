@@ -19,6 +19,7 @@
     <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FDF3DC"/>
     <SolidColorBrush x:Key="WarningTextBrush" Color="#7A4B00"/>
     <!-- Totals take these at random, so each has to read well on SurfaceBrush. -->
+    <SolidColorBrush x:Key="SleepBrush" Color="#4F46E5"/>
     <SolidColorBrush x:Key="FigureBrush0" Color="#B45309"/>
     <SolidColorBrush x:Key="FigureBrush1" Color="#0F766E"/>
     <SolidColorBrush x:Key="FigureBrush2" Color="#7C3AED"/>
