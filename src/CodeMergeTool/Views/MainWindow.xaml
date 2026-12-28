@@ -42,7 +42,7 @@
         <KeyBinding Key="C" Modifiers="Control+Shift" Command="{Binding CopyCommand}"/>
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportCommand}"/>
     </Window.InputBindings>
-    <Grid Margin="12" SizeChanged="OnContentSizeChanged">
+    <Grid x:Name="ContentArea" Margin="12" SizeChanged="OnContentSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -53,7 +53,7 @@
         <!-- Project folder -->
         <Grid Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button Content="Choose folders" Margin="0,0,8,0" Command="{Binding BrowseRootCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Open one or more folders as a project (Ctrl+O)">
@@ -77,7 +77,32 @@
                     ToolTip="Scan again and keep the current selection (F5)" AutomationProperties.Name="Scan again">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource RefreshIcon}"/>
             </Button>
-            <Button Grid.Column="3" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
+            <ToggleButton Grid.Column="3" Margin="8,0,0,0" Padding="10,0" IsChecked="{Binding IsPreviewOn}"
+                          ToolTip="Show or hide the preview. Hiding it saves memory." AutomationProperties.Name="Preview">
+                <StackPanel Orientation="Horizontal">
+                    <Path Margin="0,0,7,0">
+                        <Path.Style>
+                            <Style TargetType="Path" BasedOn="{StaticResource IconStyle}">
+                                <Setter Property="Data" Value="{StaticResource PreviewIcon}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPreviewOn}" Value="False"><Setter Property="Data" Value="{StaticResource PreviewOffIcon}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                    <TextBlock VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="Preview on"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPreviewOn}" Value="False"><Setter Property="Text" Value="Preview off"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </ToggleButton>
+            <Button Grid.Column="4" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
                     ToolTip="Switch between light and dark" AutomationProperties.Name="Switch theme">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource ThemeIcon}"/>
             </Button>
@@ -88,7 +113,7 @@
                 <ColumnDefinition x:Name="FilesColumn" Width="5*" MinWidth="{x:Static services:ColumnWidths.MinFiles}"/>
                 <ColumnDefinition Width="10"/>
                 <ColumnDefinition x:Name="SettingsColumn" Width="300" MinWidth="{x:Static services:ColumnWidths.MinSettings}"/>
-                <ColumnDefinition Width="10"/>
+                <ColumnDefinition x:Name="PreviewGap" Width="10"/>
                 <ColumnDefinition x:Name="PreviewColumn" Width="6*" MinWidth="{x:Static services:ColumnWidths.MinPreview}"/>
             </Grid.ColumnDefinitions>
 
@@ -434,10 +459,10 @@
                     </StackPanel>
                 </ScrollViewer>
             </Border>
-            <Thumb Grid.Column="3" Style="{StaticResource ColumnBorder}" DragDelta="OnPreviewBorderDrag"/>
+            <Thumb Grid.Column="3" Visibility="{Binding IsPreviewOn, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource ColumnBorder}" DragDelta="OnPreviewBorderDrag"/>
 
             <!-- File content -->
-            <Border Grid.Column="4" Style="{StaticResource Panel}">
+            <Border Grid.Column="4" Style="{StaticResource Panel}" Visibility="{Binding IsPreviewOn, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <Grid>
                     <DockPanel>
                         <DockPanel.Style>

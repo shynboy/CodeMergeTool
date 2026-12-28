@@ -5,6 +5,8 @@ public sealed class AppSettings
     /// <summary>Null follows the Windows setting.</summary>
     public bool? DarkTheme { get; set; }
 
+    public bool ShowPreview { get; set; } = true;
+
     /// <summary>Part of the left column that the import files take; the output files get the rest.</summary>
     public double ImportFilesShare { get; set; } = DefaultImportFilesShare;
 

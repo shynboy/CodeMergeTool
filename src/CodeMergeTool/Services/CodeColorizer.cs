@@ -40,6 +40,12 @@ public static class CodeColorizer
     // The grammars in use take tens of megabytes, so only those of the current theme are kept.
     private static (bool Dark, RegistryOptions Options, Registry Registry)? _loaded;
 
+    /// <summary>Lets go of the grammars. The next text to color loads them again.</summary>
+    public static void Unload()
+    {
+        lock (Gate) _loaded = null;
+    }
+
     /// <summary>
     /// Colors the next lines of a span and moves its progress past them. The result holds the lines that have colors, by where they start in the whole text.
     /// </summary>

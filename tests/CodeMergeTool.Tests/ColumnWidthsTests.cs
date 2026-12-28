@@ -43,4 +43,13 @@ public sealed class ColumnWidthsTests
     [InlineData(700, 260)]
     public void WideSettingsGiveWayInANarrowWindow(double available, double expected) =>
         Assert.Equal(expected, ColumnWidths.FitSettings(500, available));
+
+    [Fact]
+    public void WithoutPreviewTheFilesAndSettingsTradeWidth()
+    {
+        var start = new ColumnWidths(900, 300, 0);
+        Assert.Equal(new ColumnWidths(850, 350, 0), start.MoveFilesBorderWithoutPreview(-50));
+        Assert.Equal(new ColumnWidths(940, 260, 0), start.MoveFilesBorderWithoutPreview(500));
+        Assert.Equal(new ColumnWidths(330, 870, 0), start.MoveFilesBorderWithoutPreview(-5000));
+    }
 }
