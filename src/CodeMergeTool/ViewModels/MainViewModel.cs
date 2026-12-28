@@ -93,6 +93,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool hasPreview;
     [ObservableProperty] private string previewTitle = "";
     [ObservableProperty] private string previewDetails = "";
+    // The output file shown in the preview; empty while a source file is shown.
+    [ObservableProperty] private string previewedOutput = "";
     [ObservableProperty] private string previewContent = "";
     [ObservableProperty] private string previewNotice = "";
 
@@ -420,7 +422,7 @@ public partial class MainViewModel : ObservableObject
 
             var part = parts[index];
             _previewShowsOutput = HasPreview = true;
-            PreviewTitle = fileName;
+            PreviewTitle = PreviewedOutput = fileName;
             PreviewDetails = $"Preview of output file {index + 1:N0} of {parts.Count:N0}, {part.Length:N0} characters";
             PreviewContent = part.Length > MaxContentPreviewCharacters ? part[..MaxContentPreviewCharacters] : part;
             PreviewNotice = (part.Length > MaxContentPreviewCharacters
@@ -572,7 +574,7 @@ public partial class MainViewModel : ObservableObject
         _previewShowsOutput = false;
         HasPreview = PreviewNode is not null;
         PreviewTitle = PreviewNode?.Name ?? "";
-        PreviewContent = PreviewNotice = PreviewDetails = "";
+        PreviewContent = PreviewNotice = PreviewDetails = PreviewedOutput = "";
         if (PreviewNode is null) return;
 
         PreviewDetails = node!.IsBinary ? node.SizeText : $"{node.SizeText}, {node.CharacterCount:N0} characters";

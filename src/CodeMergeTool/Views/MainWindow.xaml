@@ -294,23 +294,47 @@
                         <!-- Wraps so that a long path is always visible in full. -->
                         <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AutomationProperties.Name="Output folder"/>
                         <TextBlock Text="Files to write" Style="{StaticResource FieldLabel}"/>
-                        <ItemsControl ItemsSource="{Binding OutputFilePreviews}" MaxHeight="132" FontFamily="Cascadia Mono, Consolas" FontSize="12" Focusable="False">
-                            <ItemsControl.Template>
-                                <ControlTemplate TargetType="ItemsControl">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
-                                </ControlTemplate>
-                            </ItemsControl.Template>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource QuietButton}" Height="22" Padding="6,0" Margin="-6,0,0,0" HorizontalContentAlignment="Left"
-                                            Foreground="{DynamicResource AccentBrush}" ToolTip="Preview this file without writing it"
-                                            Command="{Binding DataContext.PreviewOutputCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
-                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{Binding OutputPreviewSummary}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="5">
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding OutputFilePreviews}" MaxHeight="150" Focusable="False">
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Height="30" HorizontalContentAlignment="Left" ToolTip="Preview this file without writing it" AutomationProperties.Name="{Binding}"
+                                                    Command="{Binding DataContext.PreviewOutputCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                        <Style.Triggers>
+                                                            <!-- The file shown in the preview -->
+                                                            <DataTrigger Value="True">
+                                                                <DataTrigger.Binding>
+                                                                    <MultiBinding Converter="{StaticResource AllEqualConverter}">
+                                                                        <Binding/>
+                                                                        <Binding Path="DataContext.PreviewedOutput" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                                                    </MultiBinding>
+                                                                </DataTrigger.Binding>
+                                                                <Setter Property="Background" Value="{DynamicResource SelectedBrush}"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <DockPanel>
+                                                    <Path Style="{StaticResource IconStyle}" Data="{StaticResource FileIcon}" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding OutputPreviewSummary}" Style="{StaticResource Hint}" Margin="8,5,8,4"/>
+                            </StackPanel>
+                        </Border>
 
                         <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="0,16,0,14"/>
                         <TextBlock Text="Leave out" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>

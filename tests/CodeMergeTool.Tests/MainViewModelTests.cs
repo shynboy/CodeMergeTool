@@ -353,6 +353,7 @@ public sealed class MainViewModelTests : IDisposable
         for (var part = 0; part < 3; part++)
         {
             await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFilePreviews[part]);
+            Assert.Equal(_viewModel.OutputFilePreviews[part], _viewModel.PreviewedOutput);
             var text = _viewModel.PreviewContent;
             foreach (var (content, name) in new[] { ("xxx", "a.cs"), ("yyy", "b.cs"), ("zzz", "c.md") })
             {
@@ -372,6 +373,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal("deep", revealed.Name);
 
         await _viewModel.ShowContentAsync(Node("b.cs"));
+        Assert.Equal("", _viewModel.PreviewedOutput);
         Assert.DoesNotContain(_viewModel.Roots.SelectMany(x => x.DescendantFiles().Concat(x.DescendantFolders())), x => x.IsInPreview || x.IsRevealed);
     }
 }

@@ -12,6 +12,7 @@
                 <ResourceDictionary Source="Themes/Controls.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <helpers:InverseBooleanConverter x:Key="InverseBooleanConverter"/>
+            <helpers:AllEqualConverter x:Key="AllEqualConverter"/>
             <helpers:EnumEqualsConverter x:Key="EnumEqualsConverter"/>
             <helpers:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
         </ResourceDictionary>
