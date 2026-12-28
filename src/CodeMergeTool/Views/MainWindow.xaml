@@ -9,7 +9,7 @@
         PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop">
     <Window.Resources>
         <DataTemplate x:Key="RecentFolder">
-            <Button Style="{StaticResource QuietButton}" Height="30" HorizontalContentAlignment="Left" ToolTip="{Binding Details}"
+            <Button Style="{StaticResource QuietButton}" Height="30" HorizontalContentAlignment="Left" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Label}"
                     Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
             </Button>
@@ -33,37 +33,17 @@
         <!-- Project folder -->
         <Grid Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBox Text="{Binding FolderSummary, Mode=OneWay}" ToolTip="{Binding FolderList}" IsReadOnly="True" Tag="No folders chosen" Height="34" Padding="8,8"
                      AutomationProperties.Name="Project folders"/>
             <Button Grid.Column="1" Content="Choose folders" Margin="8,0,0,0" Command="{Binding BrowseRootCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Open one or more folders as a project (Ctrl+O)"/>
-            <Button Grid.Column="2" Content="Add folder" Margin="8,0,0,0" Command="{Binding AddFolderCommand}" ToolTip="Add more folders to this project (Ctrl+Shift+O)">
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasProject}" Value="False"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-            <ToggleButton x:Name="RecentToggle" Grid.Column="3" Content="Recent" Margin="8,0,0,0" ToolTip="Open a recent project"
-                          IsEnabled="{Binding HasRecentProjects}"
-                          IsHitTestVisible="{Binding IsOpen, ElementName=RecentPopup, Converter={StaticResource InverseBooleanConverter}}"/>
-            <Popup x:Name="RecentPopup" IsOpen="{Binding IsChecked, ElementName=RecentToggle}" PlacementTarget="{Binding ElementName=RecentToggle}" StaysOpen="False"
-                   AllowsTransparency="True" VerticalOffset="4">
-                <Border Style="{StaticResource Panel}" Padding="4" MaxWidth="520" MinWidth="240">
-                    <ItemsControl ItemsSource="{Binding RecentProjects}" ItemTemplate="{StaticResource RecentFolder}" Focusable="False"
-                                  ButtonBase.Click="OnRecentFolderClick"/>
-                </Border>
-            </Popup>
-            <Button Grid.Column="4" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
+            <Button Grid.Column="2" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
                     ToolTip="Scan again and keep the current selection (F5)" AutomationProperties.Name="Scan again">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource RefreshIcon}"/>
             </Button>
-            <Button Grid.Column="5" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
+            <Button Grid.Column="3" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
                     ToolTip="Switch between light and dark" AutomationProperties.Name="Switch theme">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource ThemeIcon}"/>
             </Button>
@@ -131,6 +111,27 @@
                                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource ExpandIcon}"/>
                             </Button>
                         </DockPanel>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8,5">
+                            <DockPanel LastChildFill="False">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Add folder" Command="{Binding AddFolderCommand}"
+                                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Add more folders to this project (Ctrl+Shift+O)"/>
+                                <ToggleButton x:Name="RecentToggle" Style="{StaticResource QuietToggle}" ToolTip="Open a recent project" AutomationProperties.Name="Recent projects"
+                                              IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}"
+                                              IsHitTestVisible="{Binding IsOpen, ElementName=RecentPopup, Converter={StaticResource InverseBooleanConverter}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Recent"/>
+                                        <Path Data="M0,3.5 L3.5,0 L7,3.5" StrokeThickness="1.4" Stroke="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,1,0,0"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                                <Popup x:Name="RecentPopup" IsOpen="{Binding IsChecked, ElementName=RecentToggle}" PlacementTarget="{Binding ElementName=RecentToggle}"
+                                       Placement="Top" StaysOpen="False" AllowsTransparency="True" VerticalOffset="-4">
+                                    <Border Style="{StaticResource Panel}" Padding="4" MaxWidth="520" MinWidth="240">
+                                        <ItemsControl ItemsSource="{Binding RecentProjects}" ItemTemplate="{StaticResource RecentFolder}" Focusable="False"
+                                                      ButtonBase.Click="OnRecentFolderClick"/>
+                                    </Border>
+                                </Popup>
+                            </DockPanel>
+                        </Border>
                         <Grid>
                             <TreeView x:Name="FileTree" ItemsSource="{Binding Roots}" Margin="8,0,2,8" SelectedItemChanged="OnTreeSelectionChanged"
                                       PreviewKeyDown="OnTreeKeyDown" AutomationProperties.Name="Project files"
@@ -173,6 +174,10 @@
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsBinary}" Value="True">
                                                 <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsInPreview}" Value="True">
+                                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSensitive}" Value="True">
                                                 <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
@@ -224,7 +229,7 @@
                             <TextBlock Text="{Binding PreviewDetails}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                             <TextBlock Text="{Binding PreviewNotice}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                         </StackPanel>
-                        <TextBox x:Name="ContentBox" TextChanged="OnContentChanged" Text="{Binding PreviewContent, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12,8,2,2" Margin="1"
+                        <TextBox x:Name="ContentBox" TextChanged="OnContentChanged" PreviewMouseLeftButtonUp="OnContentClick" Text="{Binding PreviewContent, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12,8,2,2" Margin="1"
                                  Background="{DynamicResource SurfaceAltBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="File content"/>
                     </DockPanel>

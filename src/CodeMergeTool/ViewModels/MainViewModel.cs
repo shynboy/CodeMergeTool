@@ -34,9 +34,15 @@ public partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _operationCts;
     private CancellationTokenSource? _contentCts;
     private string _lastExportFolder = "";
-    private IReadOnlyList<string>? _mergedParts;
+    private MergedText? _merged;
     private int _nextCopyPart;
     private bool _previewShowsOutput;
+    private IReadOnlyList<PartMark> _previewMarks = [];
+    private readonly List<FileTreeNode> _markedNodes = [];
+    private FileTreeNode? _revealedNode;
+
+    /// <summary>Asks the window to scroll the tree to a row.</summary>
+    public event Action<FileTreeNode>? RevealRequested;
     private bool _loadingProject;
     private List<string> _folders = [];
     private List<SourceFolder> _sources = [];
@@ -380,8 +386,9 @@ public partial class MainViewModel : ObservableObject
         if (TotalCharacters > MaxCopyCharacters) { StatusMessage = "This is too large for the clipboard. Use Export instead."; return; }
 
         // The first part always reads the files again, so edits made since the last copy are included.
-        await UseMergedPartsAsync("Copy", selected, rebuild: _nextCopyPart == 0, (parts, skipped) =>
+        await UseMergedPartsAsync("Copy", selected, rebuild: _nextCopyPart == 0, (merged, skipped) =>
         {
+            var parts = merged.Parts;
             var part = parts[_nextCopyPart];
             _clipboard.SetText(part);
             StatusMessage = (parts.Count == 1 ? $"Copied {part.Length:N0} characters." : $"Copied part {_nextCopyPart + 1} of {parts.Count}, {part.Length:N0} characters.")
@@ -400,8 +407,9 @@ public partial class MainViewModel : ObservableObject
         if (TotalCharacters > MaxCopyCharacters) { StatusMessage = "This is too large to preview. Use Export instead."; return; }
         var index = OutputFilePreviews.IndexOf(fileName);
 
-        await UseMergedPartsAsync("Preview", selected, rebuild: false, (parts, skipped) =>
+        await UseMergedPartsAsync("Preview", selected, rebuild: false, (merged, skipped) =>
         {
+            var parts = merged.Parts;
             if (index < 0 || index >= parts.Count) { StatusMessage = "The files changed. Press F5 to scan again."; return; }
             // Clicking the same source file again then brings it back.
             if (PreviewNode is not null) PreviewNode.IsSelected = false;
@@ -412,14 +420,57 @@ public partial class MainViewModel : ObservableObject
             PreviewTitle = fileName;
             PreviewDetails = $"Preview of output file {index + 1:N0} of {parts.Count:N0}, {part.Length:N0} characters";
             PreviewContent = part.Length > MaxContentPreviewCharacters ? part[..MaxContentPreviewCharacters] : part;
-            PreviewNotice = part.Length > MaxContentPreviewCharacters
-                ? $"Showing the first {MaxContentPreviewCharacters:N0} characters. The exported file is complete." : "";
+            PreviewNotice = (part.Length > MaxContentPreviewCharacters
+                ? $"Showing the first {MaxContentPreviewCharacters:N0} characters. The exported file is complete. " : "")
+                + "Click in the text to find its file in the tree.";
+            MarkFilesInPreview(merged.Marks[index]);
             StatusMessage = skipped > 0 ? $"{skipped:N0} files could not be read." : $"Previewing {fileName}.";
         });
     }
 
+    private void MarkFilesInPreview(IReadOnlyList<PartMark> marks)
+    {
+        _previewMarks = marks;
+        // The folder structure mentions every file, so only blocks that hold content count.
+        var paths = marks.Where(x => x.IsContent).Select(x => x.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Roots.SelectMany(x => x.DescendantFiles()).Where(x => paths.Contains(x.FullPath)))
+            for (var node = file; node is { IsInPreview: false }; node = node.Parent)
+            {
+                node.IsInPreview = true;
+                _markedNodes.Add(node);
+            }
+    }
+
+    private void ClearPreviewMarks()
+    {
+        foreach (var node in _markedNodes) node.IsInPreview = false;
+        _markedNodes.Clear();
+        _previewMarks = [];
+        if (_revealedNode is not null) _revealedNode.IsRevealed = false;
+        _revealedNode = null;
+    }
+
+    /// <summary>Finds the file or folder that a place in the output preview is about and shows it in the tree.</summary>
+    public void RevealAt(int position)
+    {
+        if (!_previewShowsOutput || position < 0) return;
+        var path = _previewMarks.LastOrDefault(x => x.Start <= position).Path;
+        if (path is null) return;
+        var node = Roots.SelectMany(x => x.DescendantFiles().Concat(x.DescendantFolders()))
+            .FirstOrDefault(x => x.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase));
+        if (node is null) return;
+
+        if (!node.IsVisible) SearchText = "";
+        for (var folder = node.Parent; folder is not null; folder = folder.Parent) folder.IsExpanded = true;
+        if (_revealedNode is not null) _revealedNode.IsRevealed = false;
+        _revealedNode = node;
+        node.IsRevealed = true;
+        StatusMessage = node.FullPath;
+        RevealRequested?.Invoke(node);
+    }
+
     /// <summary>Runs an action on the merged parts, building them first when there are none for the current choices.</summary>
-    private async Task UseMergedPartsAsync(string name, List<FileTreeNode> selected, bool rebuild, Action<IReadOnlyList<string>, int> use)
+    private async Task UseMergedPartsAsync(string name, List<FileTreeNode> selected, bool rebuild, Action<MergedText, int> use)
     {
         IsBusy = true; ProgressValue = 0;
         var cts = _operationCts = new CancellationTokenSource();
@@ -431,17 +482,17 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var skipped = 0;
-            if (_mergedParts is null || rebuild)
+            if (_merged is null || rebuild)
             {
                 var settings = CurrentExportSettings();
                 var merged = await Task.Run(() => _exporter.BuildAsync(selected, settings, progress, cts.Token), cts.Token);
-                _mergedParts = merged.Parts;
+                _merged = merged;
                 _nextCopyPart = 0;
                 skipped = merged.Warnings.Count;
             }
             // Reports still on their way must not replace the message set by the action.
             _operationCts = null;
-            use(_mergedParts, skipped);
+            use(_merged, skipped);
         }
         catch (OperationCanceledException) { StatusMessage = $"{name} cancelled."; }
         catch (Exception ex) { _logger.LogError(ex, "{Operation} failed", name); StatusMessage = $"{name} failed: {ex.Message}"; }
@@ -460,9 +511,9 @@ public partial class MainViewModel : ObservableObject
         return false;
     }
 
-    private void RefreshCopyLabel() => CopyLabel = EstimatedOutputFiles <= 1 && _mergedParts is not { Count: > 1 }
+    private void RefreshCopyLabel() => CopyLabel = EstimatedOutputFiles <= 1 && _merged is not { Parts.Count: > 1 }
         ? "Copy"
-        : $"Copy part {_nextCopyPart + 1} of {_mergedParts?.Count ?? EstimatedOutputFiles}";
+        : $"Copy part {_nextCopyPart + 1} of {_merged?.Parts.Count ?? EstimatedOutputFiles}";
 
     private ExportSettings CurrentExportSettings() => new(_sources, OutputFolder, SanitizeFileName(OutputBaseName),
         Mode, MaxCharactersPerFile, PartCount, Format, IncludeStructure);
@@ -514,6 +565,7 @@ public partial class MainViewModel : ObservableObject
         _contentCts?.Cancel();
         var cts = _contentCts = new CancellationTokenSource();
         PreviewNode = node is { IsDirectory: false } ? node : null;
+        ClearPreviewMarks();
         _previewShowsOutput = false;
         HasPreview = PreviewNode is not null;
         PreviewTitle = PreviewNode?.Name ?? "";
@@ -590,10 +642,11 @@ public partial class MainViewModel : ObservableObject
         EstimatedTokens = estimate.Tokens == 0 ? "0" : $"~{estimate.Tokens:N0}";
         EstimatedOutputFiles = estimate.Parts;
         PartSizeHint = estimate.Parts == 0 ? "" : $"About {estimate.Characters / estimate.Parts:N0} characters in each file.";
-        _mergedParts = null;
+        _merged = null;
         _nextCopyPart = 0;
         if (_previewShowsOutput)
         {
+            ClearPreviewMarks();
             PreviewContent = PreviewDetails = "";
             PreviewNotice = "The selection or options changed. Click a name under Files to write to preview again.";
         }

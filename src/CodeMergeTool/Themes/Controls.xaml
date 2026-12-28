@@ -344,6 +344,10 @@
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectedBrush}"/>
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectedBrush}"/>
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </DataTrigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                         </Trigger>

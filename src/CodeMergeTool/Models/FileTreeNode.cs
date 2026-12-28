@@ -38,6 +38,12 @@ public partial class FileTreeNode : ObservableObject
     [ObservableProperty] private bool isExpanded;
     [ObservableProperty] private bool isSelected;
 
+    /// <summary>True when the output file on show contains this file, or something in this folder.</summary>
+    [ObservableProperty] private bool isInPreview;
+
+    /// <summary>True for the row that matches the place clicked in the preview.</summary>
+    [ObservableProperty] private bool isRevealed;
+
     /// <summary>True for a project folder that can be taken out because others remain.</summary>
     [ObservableProperty] private bool canRemove;
 

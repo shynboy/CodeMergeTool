@@ -339,4 +339,39 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal("f0.cs", _viewModel.PreviewTitle);
         Assert.NotEqual("", _viewModel.PreviewContent);
     }
+
+    [Fact]
+    public async Task ClickingInTheOutputPreviewShowsTheFileInTheTree()
+    {
+        Write("src/deep/a.cs", new string('x', 3000)); Write("src/b.cs", new string('y', 3000)); Write("c.md", new string('z', 3000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.Mode = ExportMode.FixedCount;
+        _viewModel.PartCount = 3;
+        FileTreeNode? revealed = null;
+        _viewModel.RevealRequested += x => revealed = x;
+
+        for (var part = 0; part < 3; part++)
+        {
+            await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFilePreviews[part]);
+            var text = _viewModel.PreviewContent;
+            foreach (var (content, name) in new[] { ("xxx", "a.cs"), ("yyy", "b.cs"), ("zzz", "c.md") })
+            {
+                Assert.Equal(text.Contains(content), Node(name).IsInPreview);
+                if (!text.Contains(content)) continue;
+                _viewModel.RevealAt(text.IndexOf(content, StringComparison.Ordinal));
+                Assert.Same(Node(name), revealed);
+            }
+        }
+
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFilePreviews[0]);
+        _viewModel.SearchText = "c.md";
+        _viewModel.RevealAt(_viewModel.PreviewContent.IndexOf("a.cs", StringComparison.Ordinal));
+        Assert.Same(Node("a.cs"), revealed);
+        Assert.True(revealed!.IsRevealed && revealed.IsVisible && revealed.Parent!.IsExpanded && revealed.Parent.Parent!.IsExpanded);
+        _viewModel.RevealAt(_viewModel.PreviewContent.IndexOf("deep/", StringComparison.Ordinal));
+        Assert.Equal("deep", revealed.Name);
+
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        Assert.DoesNotContain(_viewModel.Roots.SelectMany(x => x.DescendantFiles().Concat(x.DescendantFolders())), x => x.IsInPreview || x.IsRevealed);
+    }
 }

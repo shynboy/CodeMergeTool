@@ -15,7 +15,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
     {
         Directory.CreateDirectory(settings.OutputFolder);
         var output = new List<string>();
-        var (exported, characters, warnings) = await MergeAsync(files, settings, part =>
+        var (exported, characters, _, warnings) = await MergeAsync(files, settings, part =>
         {
             var path = Path.Combine(settings.OutputFolder, OutputNaming.FileName(settings.OutputBaseName, settings.Mode, settings.Format, part));
             var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
@@ -31,28 +31,33 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
         IProgress<ExportProgress> progress, CancellationToken cancellationToken)
     {
         var parts = new List<StringWriter>();
-        var (_, _, warnings) = await MergeAsync(files, settings, _ =>
+        var (_, _, marks, warnings) = await MergeAsync(files, settings, _ =>
         {
             var writer = new StringWriter();
             parts.Add(writer);
             return writer;
         }, progress, cancellationToken);
-        return new MergedText(parts.Select(x => x.ToString()).ToList(), warnings);
+        return new MergedText(parts.Select(x => x.ToString()).ToList(),
+            Enumerable.Range(1, parts.Count).Select(part => (IReadOnlyList<PartMark>)marks.Where(x => x.Part == part).ToList()).ToList(), warnings);
     }
 
-    private async Task<(int Exported, long Characters, List<string> Warnings)> MergeAsync(IReadOnlyList<FileTreeNode> files,
+    private async Task<(int Exported, long Characters, IReadOnlyList<PartMark> Marks, List<string> Warnings)> MergeAsync(IReadOnlyList<FileTreeNode> files,
         ExportSettings settings, Func<int, TextWriter> openPart, IProgress<ExportProgress> progress, CancellationToken token)
     {
         var warnings = new List<string>();
         var exported = 0;
-        var tree = settings.IncludeStructure ? MergeFormat.DrawTree(files, settings.Sources) : "";
-        var planner = new PartPlanner(settings, MergeFormat.UndividedLength(files, settings, tree.Length));
+        var tree = settings.IncludeStructure ? MergeFormat.DrawTree(files, settings.Sources) : [];
+        var planner = new PartPlanner(settings, MergeFormat.UndividedLength(files, settings, MergeFormat.TreeLength(tree)));
         await using var writer = new PartWriter(planner, openPart, token);
 
         if (settings.IncludeStructure)
         {
-            await writer.BeginAsync(MergeFormat.Structure(settings), tree.Length);
-            await writer.WriteAsync(tree.AsMemory());
+            await writer.BeginAsync(MergeFormat.Structure(settings), MergeFormat.TreeLength(tree));
+            for (var i = 0; i < tree.Count; i++)
+            {
+                writer.Mark(tree[i].Path);
+                await writer.WriteAsync((i == tree.Count - 1 ? tree[i].Text : tree[i].Text + "\n").AsMemory());
+            }
             await writer.EndAsync();
         }
 
@@ -78,7 +83,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
                 try { read = await reader.ReadAsync(buffer.AsMemory(), token); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); continue; }
 
-                await writer.BeginAsync(MergeFormat.File(file, settings), file.CharacterCount);
+                await writer.BeginAsync(MergeFormat.File(file, settings), file.CharacterCount, file.FullPath);
                 var complete = true;
                 while (read > 0)
                 {
@@ -90,7 +95,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
                 if (complete) exported++;
             }
         }
-        return (exported, writer.CharactersWritten, warnings);
+        return (exported, writer.CharactersWritten, writer.Marks, warnings);
 
         void Skip(FileTreeNode file, Exception ex)
         {

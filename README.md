@@ -17,7 +17,7 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 ## Using it
 1. Drop one or more project folders on the window, or press Ctrl+O. Dropping more folders, or Ctrl+Shift+O, adds them to the open project. F5 scans again and keeps your selection.
 2. Pick files in the tree. Click a name to read the file, press Space to select or clear it, and press Ctrl+F to search. **File types** selects or clears every file with an extension.
-3. Check the size and the rough token count at the bottom. Click a name under **Files to write** to read that output before it is written.
+3. Check the size and the rough token count at the bottom. Click a name under **Files to write** to read that output before it is written. The tree then marks the files it contains, and a click in the text shows that file in the tree.
 4. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. When the output is split, each press of **Copy** takes the next part.
 
 - Output is plain text or Markdown, starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.

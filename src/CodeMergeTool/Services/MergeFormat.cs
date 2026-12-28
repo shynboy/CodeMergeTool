@@ -9,6 +9,9 @@ public sealed record MergeBlock(string Open, string ContinuedOpen, string Close)
 
 public sealed record MergeEstimate(long Characters, long Tokens, int Parts);
 
+/// <summary>One line of the folder structure and the file or folder it stands for.</summary>
+public sealed record TreeLine(string Text, string Path);
+
 /// <summary>Decides how merged output looks and how it is divided into parts.</summary>
 public static class MergeFormat
 {
@@ -44,41 +47,48 @@ public static class MergeFormat
     }
 
     /// <summary>Draws the selected files as a folder tree.</summary>
-    public static string DrawTree(IReadOnlyList<FileTreeNode> files, IReadOnlyList<SourceFolder> sources)
+    public static List<TreeLine> DrawTree(IReadOnlyList<FileTreeNode> files, IReadOnlyList<SourceFolder> sources)
     {
-        var root = new Folder();
+        var root = new Folder("");
         foreach (var file in files)
         {
             var folder = root;
             var parts = RelativePath(file, sources).Split('/');
-            foreach (var part in parts[..^1])
+            var paths = new string[parts.Length];
+            paths[^1] = file.FullPath;
+            for (var i = parts.Length - 2; i >= 0; i--) paths[i] = Path.GetDirectoryName(paths[i + 1]) ?? "";
+            for (var i = 0; i < parts.Length - 1; i++)
             {
-                if (!folder.Folders.TryGetValue(part, out var next)) folder.Folders[part] = next = new Folder();
+                if (!folder.Folders.TryGetValue(parts[i], out var next)) folder.Folders[parts[i]] = next = new Folder(paths[i]);
                 folder = next;
             }
-            folder.Files.Add(parts[^1]);
+            folder.Files.Add((parts[^1], file.FullPath));
         }
-        var lines = new List<string>();
+        var lines = new List<TreeLine>();
         Draw(root, "", lines);
-        return string.Join('\n', lines);
+        return lines;
     }
 
-    private sealed class Folder
+    /// <summary>Length of the lines joined by line breaks.</summary>
+    public static int TreeLength(List<TreeLine> lines) => Math.Max(0, lines.Sum(x => x.Text.Length + 1) - 1);
+
+    private sealed class Folder(string path)
     {
+        public string Path { get; } = path;
         public SortedDictionary<string, Folder> Folders { get; } = new(StringComparer.OrdinalIgnoreCase);
-        public List<string> Files { get; } = [];
+        public List<(string Name, string Path)> Files { get; } = [];
     }
 
-    private static void Draw(Folder folder, string indent, List<string> lines)
+    private static void Draw(Folder folder, string indent, List<TreeLine> lines)
     {
         var count = folder.Folders.Count + folder.Files.Count;
         foreach (var (name, child) in folder.Folders)
         {
             var last = --count == 0;
-            lines.Add($"{indent}{(last ? "└── " : "├── ")}{name}/");
+            lines.Add(new TreeLine($"{indent}{(last ? "└── " : "├── ")}{name}/", child.Path));
             Draw(child, indent + (last ? "    " : "│   "), lines);
         }
-        foreach (var name in folder.Files) lines.Add($"{indent}{(--count == 0 ? "└── " : "├── ")}{name}");
+        foreach (var (name, path) in folder.Files) lines.Add(new TreeLine($"{indent}{(--count == 0 ? "└── " : "├── ")}{name}", path));
     }
 
     /// <summary>
@@ -87,7 +97,7 @@ public static class MergeFormat
     public static MergeEstimate Estimate(IReadOnlyList<FileTreeNode> files, ExportSettings settings)
     {
         if (files.Count == 0) return new MergeEstimate(0, 0, 0);
-        var tree = settings.IncludeStructure ? DrawTree(files, settings.Sources).Length : 0;
+        var tree = settings.IncludeStructure ? TreeLength(DrawTree(files, settings.Sources)) : 0;
         var planner = new PartPlanner(settings, UndividedLength(files, settings, tree));
         long total = 0;
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using CodeMergeTool.Models;
 using CodeMergeTool.Services;
 using CodeMergeTool.Themes;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = _viewModel = App.Services.GetRequiredService<MainViewModel>();
+        _viewModel.RevealRequested += ScrollTreeTo;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -71,6 +73,45 @@ public partial class MainWindow : Window
         await _viewModel.ShowContentAsync(e.NewValue as FileTreeNode);
 
     private void OnContentChanged(object sender, TextChangedEventArgs e) => ContentBox.ScrollToHome();
+
+    private void OnContentClick(object sender, MouseButtonEventArgs e)
+    {
+        // Dragging selects text to copy; only a plain click looks up the file.
+        if (ContentBox.SelectionLength > 0) return;
+        _viewModel.RevealAt(ContentBox.GetCharacterIndexFromPoint(e.GetPosition(ContentBox), snapToText: true));
+    }
+
+    /// <summary>Rows outside the view do not exist yet, so each level is scrolled to before looking for the next.</summary>
+    private void ScrollTreeTo(FileTreeNode node)
+    {
+        var path = new Stack<FileTreeNode>();
+        for (var step = node; step is not null; step = step.Parent) path.Push(step);
+
+        ItemsControl level = FileTree;
+        foreach (var step in path)
+        {
+            level.UpdateLayout();
+            if (level.ItemContainerGenerator.ContainerFromItem(step) is not TreeViewItem row)
+            {
+                FindPanel(level)?.BringIndexIntoViewPublic(level.Items.IndexOf(step));
+                level.UpdateLayout();
+                row = (level.ItemContainerGenerator.ContainerFromItem(step) as TreeViewItem)!;
+                if (row is null) return;
+            }
+            level = row;
+        }
+        level.BringIntoView(new Rect(0, 0, 1, 28));
+    }
+
+    private static VirtualizingPanel? FindPanel(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as VirtualizingPanel ?? FindPanel(child)) is { } panel) return panel;
+        }
+        return null;
+    }
 
     private void OnTreeKeyDown(object sender, KeyEventArgs e)
     {
