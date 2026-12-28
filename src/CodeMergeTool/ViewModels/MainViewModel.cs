@@ -114,6 +114,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool hasNoMatches;
 
     [ObservableProperty] private FileTreeNode? previewNode;
+    /// <summary>Off keeps the text of files and its colors out of memory. Copying and exporting work the same.</summary>
+    [ObservableProperty] private bool isPreviewOn;
     [ObservableProperty] private bool hasPreview;
     [ObservableProperty] private string previewTitle = "";
     [ObservableProperty] private string previewDetails = "";
@@ -151,6 +153,7 @@ public partial class MainViewModel : ObservableObject
     {
         _scanner = scanner; _exporter = exporter; _clipboard = clipboard; _settings = settings; _history = history; _logger = logger;
         ExportTotals = history.Totals;
+        isPreviewOn = settings.Current.ShowPreview;
         // Before a project is opened, show the choices made for the last one.
         ShowSettings(settings.Current.Projects.FirstOrDefault() ?? new ProjectSettings());
         OutputBaseName = new ProjectSettings().OutputBaseName;
@@ -458,6 +461,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviewOutputAsync(OutputFile file)
     {
+        if (!IsPreviewOn) { StatusMessage = "The preview is off. Turn it on at the top right."; return; }
         if (IsBusy || !CheckReady(out var selected)) return;
         if (_mergedCharacters > MaxCopyCharacters) { StatusMessage = "This is too large to preview. Use Export instead."; return; }
         var index = file.Part - 1;
@@ -728,6 +732,7 @@ public partial class MainViewModel : ObservableObject
 
         if (!IsBusy) StatusMessage = PreviewNode.FullPath;
         PreviewDetails = node!.IsBinary ? node.SizeText : $"{node.SizeText}, {node.CharacterCount:N0} characters";
+        if (!IsPreviewOn) return;
         if (node.IsBinary) { PreviewNotice = "Binary file. It cannot be merged as text."; return; }
         IsLoadingPreview = node.CharacterCount > TextPieces.PieceLength;
         try
@@ -755,6 +760,35 @@ public partial class MainViewModel : ObservableObject
             text.Append(buffer, 0, read);
         return (text.ToString(), reader.Peek() >= 0);
     }
+
+    partial void OnIsPreviewOnChanged(bool value)
+    {
+        _settings.Current.ShowPreview = value;
+        _settings.Save();
+        RefreshOutputHint();
+        if (!IsBusy) StatusMessage = value ? "The preview is on." : "The preview is off.";
+        if (value)
+        {
+            // Back to what was on show.
+            if (_previewShowsOutput && OutputFiles.ElementAtOrDefault(_previewedPart - 1) is { } file) PreviewOutputCommand.Execute(file);
+            else _ = ShowContentAsync(PreviewNode);
+            return;
+        }
+
+        _contentCts?.Cancel();
+        _contentCts = null;
+        IsLoadingPreview = false;
+        ClearPreviewMarks();
+        PreviewSpans = [];
+        StartPreview("");
+        // Copying part by part still needs the merged text until its last part.
+        if (_nextCopyPart == FirstIncludedFrom(0)) _merged = null;
+        _ = Task.Run(CodeColorizer.Unload);
+        MemoryTrimmer.TrimSoon(released: true);
+    }
+
+    // Scanning, merging and exporting all end here.
+    partial void OnIsBusyChanged(bool value) { if (!value) MemoryTrimmer.TrimSoon(); }
 
     partial void OnPartCountChanged(int value) => RefreshSelectionSummary();
     partial void OnModeChanged(ExportMode value) => RefreshSelectionSummary();
@@ -823,8 +857,11 @@ public partial class MainViewModel : ObservableObject
         OutputFiles = files;
         RefreshIncluded();
         HighlightOutputFiles();
-        OutputPreviewSummary = files.Count == 0 ? "Select files to see what will be written." : "Click one to preview it. Export replaces existing files.";
+        RefreshOutputHint();
     }
+
+    private void RefreshOutputHint() => OutputPreviewSummary = OutputFiles.Count == 0 ? "Select files to see what will be written."
+        : (IsPreviewOn ? "Click one to preview it. " : "") + "Export replaces existing files.";
 
     private string OutputName(int part) => OutputNaming.FileName(SanitizeFileName(OutputBaseName), Mode, Format, part);
 

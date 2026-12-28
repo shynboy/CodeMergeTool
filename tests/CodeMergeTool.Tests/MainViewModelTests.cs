@@ -372,6 +372,32 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task TurningThePreviewOffLetsGoOfItsTextAndOnBringsItBack()
+    {
+        Write("a.cs", "class A {}"); Write("b.cs", "class B {}");
+        await _viewModel.OpenFoldersAsync(_root);
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[0]);
+        var output = _viewModel.PreviewContent;
+
+        _viewModel.IsPreviewOn = false;
+        Assert.Equal("", _viewModel.PreviewContent);
+        Assert.Empty(_viewModel.PreviewSpans);
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[0]);
+        Assert.Equal("", _viewModel.PreviewContent);
+        _viewModel.IsPreviewOn = true;
+        await (_viewModel.PreviewOutputCommand.ExecutionTask ?? Task.CompletedTask);
+        Assert.Equal(output, _viewModel.PreviewContent);
+
+        _viewModel.IsPreviewOn = false;
+        await _viewModel.ShowContentAsync(Node("a.cs"));
+        Assert.Equal("", _viewModel.PreviewContent);
+        Assert.Equal([1], HighlightedParts());
+        await _viewModel.CopyCommand.ExecuteAsync(null);
+        Assert.Contains("class A {}", _clipboard.Text);
+        Assert.False(CreateViewModel().IsPreviewOn);
+    }
+
+    [Fact]
     public async Task LongPreviewsShowMoreUntilTheEnd()
     {
         var code = string.Concat(Enumerable.Range(0, 30_000).Select(x => $"var a{x};\n"));

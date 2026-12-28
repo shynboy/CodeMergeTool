@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO;
 using System.Text;
 
@@ -40,22 +41,26 @@ public static class FileInspector
 
         stream.Position = 0;
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var buffer = new char[16 * 1024];
+        var buffer = ArrayPool<char>.Shared.Rent(16 * 1024);
         long characters = 0, nonAscii = 0, extraBytes = 0;
         int run = 0, longestRun = 0;
         int count;
-        while ((count = reader.Read(buffer)) > 0)
+        try
         {
-            token.ThrowIfCancellationRequested();
-            characters += count;
-            foreach (var c in buffer.AsSpan(0, count))
+            while ((count = reader.Read(buffer)) > 0)
             {
-                if (c > 127) nonAscii++;
-                extraBytes += ExtraBytes(c);
-                run = c == '`' ? run + 1 : 0;
-                if (run > longestRun) longestRun = run;
+                token.ThrowIfCancellationRequested();
+                characters += count;
+                foreach (var c in buffer.AsSpan(0, count))
+                {
+                    if (c > 127) nonAscii++;
+                    extraBytes += ExtraBytes(c);
+                    run = c == '`' ? run + 1 : 0;
+                    if (run > longestRun) longestRun = run;
+                }
             }
         }
+        finally { ArrayPool<char>.Shared.Return(buffer); }
         return new FileFacts(false, characters, nonAscii, extraBytes, longestRun);
     }
 

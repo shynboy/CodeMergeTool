@@ -16,9 +16,9 @@ public sealed class SpanProgress(CodeSpan span)
     internal IStateStack? State { get; set; }
 }
 
-/// <param name="Start">Position within the line.</param>
+/// <param name="Start">Position within the line. Small numbers do, because longer lines are not colored, and a long text has very many runs.</param>
 /// <param name="Color">As #RRGGBB, or null for the usual text color.</param>
-public readonly record struct ColorRun(int Start, int Length, string? Color, bool IsBold, bool IsItalic);
+public readonly record struct ColorRun(ushort Start, ushort Length, string? Color, bool IsBold, bool IsItalic);
 
 /// <summary>Colors code with the grammars and the default light and dark themes of VS Code.</summary>
 public static class CodeColorizer
@@ -37,22 +37,29 @@ public static class CodeColorizer
 
     // Grammars keep state while they load and run, so one text is colored at a time.
     private static readonly Lock Gate = new();
-    private static readonly Dictionary<bool, (RegistryOptions Options, Registry Registry)> Registries = [];
+    // The grammars in use take tens of megabytes, so only those of the current theme are kept.
+    private static (bool Dark, RegistryOptions Options, Registry Registry)? _loaded;
+
+    /// <summary>Lets go of the grammars. The next text to color loads them again.</summary>
+    public static void Unload()
+    {
+        lock (Gate) _loaded = null;
+    }
 
     /// <summary>
     /// Colors the next lines of a span and moves its progress past them. The result holds the lines that have colors, by where they start in the whole text.
     /// </summary>
     /// <param name="text">Whole lines of the span, from its progress on.</param>
-    public static Dictionary<int, List<ColorRun>> Colorize(string text, SpanProgress span, bool dark, CancellationToken token = default)
+    public static Dictionary<int, ColorRun[]> Colorize(string text, SpanProgress span, bool dark, CancellationToken token = default)
     {
         lock (Gate)
         {
-            if (!Registries.TryGetValue(dark, out var themed))
+            if (_loaded is not { } themed || themed.Dark != dark)
             {
                 var options = new RegistryOptions(dark ? ThemeName.DarkPlus : ThemeName.LightPlus);
-                Registries[dark] = themed = (options, new Registry(options));
+                _loaded = themed = (dark, options, new Registry(options));
             }
-            var lines = new Dictionary<int, List<ColorRun>>();
+            var lines = new Dictionary<int, ColorRun[]>();
             if (LoadGrammar(themed.Options, themed.Registry, span.Span.FileName) is not { } grammar)
             {
                 span.Position = span.Span.End;
@@ -73,14 +80,28 @@ public static class CodeColorizer
                 {
                     var result = grammar.TokenizeLine(new LineText(text.AsMemory(position, length)), span.State, MaxLineTime);
                     span.State = result.RuleStack;
-                    var runs = result.Tokens.Select(x => ToRun(theme, x, length)).Where(x => x.Length > 0 && (x.Color is not null || x.IsBold || x.IsItalic)).ToList();
-                    if (runs.Count > 0) lines[origin + position] = runs;
+                    var runs = JoinRuns(result.Tokens.Select(x => ToRun(theme, x, length)));
+                    if (runs.Length > 0) lines[origin + position] = runs;
                 }
                 position = next;
                 span.Position = origin + position;
             }
             return lines;
         }
+    }
+
+    /// <summary>Leaves out what looks like usual text, and makes one run of neighbors that look the same.</summary>
+    private static ColorRun[] JoinRuns(IEnumerable<ColorRun> runs)
+    {
+        var joined = new List<ColorRun>();
+        foreach (var run in runs)
+        {
+            if (run.Length == 0 || run is { Color: null, IsBold: false, IsItalic: false }) continue;
+            if (joined.Count > 0 && joined[^1] is var last && last.Start + last.Length == run.Start && last with { Start = run.Start, Length = run.Length } == run)
+                joined[^1] = last with { Length = (ushort)(last.Length + run.Length) };
+            else joined.Add(run);
+        }
+        return joined.ToArray();
     }
 
     private static IGrammar? LoadGrammar(RegistryOptions options, Registry registry, string fileName)
@@ -101,7 +122,7 @@ public static class CodeColorizer
             if (color == 0 && rule.foreground > 0) color = rule.foreground;
             if (style == FontStyle.NotSet && rule.fontStyle > 0) style = rule.fontStyle;
         }
-        return new ColorRun(start, length, color == 0 ? null : theme.GetColor(color),
+        return new ColorRun((ushort)start, (ushort)length, color == 0 ? null : theme.GetColor(color),
             style > 0 && style.HasFlag(FontStyle.Bold), style > 0 && style.HasFlag(FontStyle.Italic));
     }
 }

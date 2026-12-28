@@ -11,6 +11,8 @@
     <Geometry x:Key="AddFolderIcon">M8,12.5 H1.5 V3.5 H6 L7.5,5 H14.5 V8 M12.5,9.5 V14.5 M10,12 H15</Geometry>
     <Geometry x:Key="CopyIcon">M5.5,5.5 H13.5 V14.5 H5.5 Z M3.5,10.5 H2.5 V1.5 H10.5 V3</Geometry>
     <Geometry x:Key="DownIcon">M8,3 V13 M4,9 L8,13 L12,9</Geometry>
+    <Geometry x:Key="PreviewIcon">M1.5,8 Q8,0.5 14.5,8 Q8,15.5 1.5,8 Z M10,8 A2,2 0 1 1 6,8 A2,2 0 1 1 10,8</Geometry>
+    <Geometry x:Key="PreviewOffIcon">M1.5,8 Q8,0.5 14.5,8 Q8,15.5 1.5,8 Z M2.5,13.5 L13.5,2.5</Geometry>
     <Geometry x:Key="ExpandIcon">M4,3 L8,7 L12,3 M4,9 L8,13 L12,9</Geometry>
     <Geometry x:Key="CollapseIcon">M4,7 L8,3 L12,7 M4,13 L8,9 L12,13</Geometry>
 

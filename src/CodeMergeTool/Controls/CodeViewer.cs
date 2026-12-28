@@ -146,7 +146,7 @@ public sealed class CodeViewer : TextEditor
         private readonly Dictionary<string, Brush> _brushes = [];
 
         /// <summary>By where each line starts in the text.</summary>
-        public Dictionary<int, List<ColorRun>> Lines { get; set; } = [];
+        public Dictionary<int, ColorRun[]> Lines { get; set; } = [];
 
         protected override void ColorizeLine(DocumentLine line)
         {

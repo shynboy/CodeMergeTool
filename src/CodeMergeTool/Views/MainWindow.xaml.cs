@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private readonly PlayfulEffects _tokensEffects;
     private readonly PlayfulEffects _outputFilesEffects;
     private double _settingsWidth = 300;
+    private GridLength _previewWidth = new(6, GridUnitType.Star);
 
     public MainWindow()
     {
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += (_, e) =>
         {
             // Another selection or another setting gives these buttons something new to do.
+            if (e.PropertyName == nameof(MainViewModel.IsPreviewOn)) ShowPreviewColumn();
             if (e.PropertyName is nameof(MainViewModel.OutputFiles) or nameof(MainViewModel.TotalCharacters))
                 foreach (var button in new[] { CopyButton, ExportButton }) Sleepy.Wake(button);
         };
@@ -47,12 +49,19 @@ public partial class MainWindow : Window
         _viewModel.PositionRequested += ContentBox.ShowAtTop;
         _viewModel.PreviewExtended += ContentBox.Append;
         ContentBox.MoreNeeded += _viewModel.ShowMorePreview;
+        ShowPreviewColumn();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         ThemeManager.ApplyTitleBar(this);
+    }
+
+    protected override void OnDeactivated(EventArgs e)
+    {
+        base.OnDeactivated(e);
+        MemoryTrimmer.TrimSoon();
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -96,7 +105,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnFilesBorderDrag(object sender, DragDeltaEventArgs e) => Columns = Columns.MoveFilesBorder(e.HorizontalChange, _settingsWidth);
+    /// <summary>With the preview off, its column makes room for the files.</summary>
+    private void ShowPreviewColumn()
+    {
+        var isOn = _viewModel.IsPreviewOn;
+        if (!isOn && PreviewColumn.Width.Value > 0) _previewWidth = PreviewColumn.Width;
+        PreviewColumn.MinWidth = isOn ? ColumnWidths.MinPreview : 0;
+        PreviewColumn.Width = isOn ? _previewWidth : new GridLength(0);
+        PreviewGap.Width = new GridLength(isOn ? ColumnGap : 0);
+        if (ContentArea.ActualWidth > 0) FitSettings(ContentArea.ActualWidth);
+    }
+
+    private void FitSettings(double width) => SettingsColumn.Width = new GridLength(
+        ColumnWidths.FitSettings(_settingsWidth, _viewModel.IsPreviewOn ? width - 2 * ColumnGap : width - ColumnGap + ColumnWidths.MinPreview));
+
+    private void OnFilesBorderDrag(object sender, DragDeltaEventArgs e)
+    {
+        if (_viewModel.IsPreviewOn) { Columns = Columns.MoveFilesBorder(e.HorizontalChange, _settingsWidth); return; }
+        _settingsWidth = Columns.MoveFilesBorderWithoutPreview(e.HorizontalChange).Settings;
+        SettingsColumn.Width = new GridLength(_settingsWidth);
+    }
 
     private void OnPreviewBorderDrag(object sender, DragDeltaEventArgs e)
     {
@@ -109,7 +137,7 @@ public partial class MainWindow : Window
     private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged) return;
-        SettingsColumn.Width = new GridLength(ColumnWidths.FitSettings(_settingsWidth, e.NewSize.Width - 2 * ColumnGap));
+        FitSettings(e.NewSize.Width);
         ExportTotalsArea.Visibility = e.NewSize.Width >= MinWidthForExportTotals ? Visibility.Visible : Visibility.Collapsed;
     }
 

@@ -30,6 +30,13 @@ public readonly record struct ColumnWidths(double Files, double Settings, double
         return new ColumnWidths(Files, Settings + moved, Preview - moved);
     }
 
+    /// <summary>With the preview off, the files and the settings trade width with each other.</summary>
+    public ColumnWidths MoveFilesBorderWithoutPreview(double change)
+    {
+        var settings = Math.Clamp(Settings - change, MinSettings, Math.Max(MinSettings, Settings + Files - MinFiles));
+        return new ColumnWidths(Files + Settings - settings, settings, 0);
+    }
+
     /// <summary>Width for the settings that leaves the other columns their smallest widths.</summary>
     public static double FitSettings(double usualSettings, double available) =>
         Math.Max(MinSettings, Math.Min(usualSettings, available - MinFiles - MinPreview));
