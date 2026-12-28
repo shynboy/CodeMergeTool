@@ -20,6 +20,7 @@ public partial class App : Application
         services.AddSingleton<IExportService, ExportService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<SettingsStore>();
+        services.AddSingleton<ExportHistory>();
         services.AddTransient<MainViewModel>();
         Services = services.BuildServiceProvider();
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CodeMergeTool.Models;
 using Xunit;
 
@@ -87,5 +88,35 @@ public class FileTreeNodeTests
         root.ApplyFilter("");
         Assert.False(folder.IsExpanded || inner.IsExpanded);
         Assert.True(root.IsExpanded);
+    }
+
+    [Fact]
+    public void FolderTokensAddUpItsTextFiles()
+    {
+        var root = new FileTreeNode("root", "root", true);
+        var folder = new FileTreeNode("src", "src", true);
+        root.AddChild(folder);
+        folder.AddChild(new FileTreeNode("a.cs", "a.cs", false) { CharacterCount = 3500 });
+        folder.AddChild(new FileTreeNode("vi.md", "vi.md", false) { CharacterCount = 1500, NonAsciiCount = 1500 });
+        root.AddChild(new FileTreeNode("logo.ico", "logo.ico", false, 9999) { IsBinary = true });
+
+        Assert.Equal([1000, 1000], folder.Children.Select(x => x.Tokens));
+        Assert.Equal((2000, 2000), (folder.Tokens, root.Tokens));
+        Assert.Equal("", root.Children[1].TokenText);
+    }
+
+    [Theory]
+    [InlineData(0, "0")]
+    [InlineData(999, "999")]
+    [InlineData(1234, "1.2K")]
+    [InlineData(9960, "10K")]
+    [InlineData(999_499, "999K")]
+    [InlineData(999_500, "1.0M")]
+    public void TokenCountsAreShortened(long tokens, string expected)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try { Assert.Equal(expected, TokenEstimate.Shorten(tokens)); }
+        finally { CultureInfo.CurrentCulture = culture; }
     }
 }

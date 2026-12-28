@@ -7,6 +7,7 @@ public partial class FileTreeNode : ObservableObject
 {
     private bool _updating;
     private bool? _expandedBeforeFilter;
+    private long? _folderTokens;
 
     /// <summary>File or folder name. A project folder gets another label when two share a name.</summary>
     public string Name { get; set; }
@@ -18,6 +19,8 @@ public partial class FileTreeNode : ObservableObject
     public long CharacterCount { get; set; }
 
     public long NonAsciiCount { get; set; }
+    /// <summary>Bytes that the text takes as UTF-8 beyond one for each character.</summary>
+    public long ExtraBytes { get; set; }
 
     public int BacktickRun { get; set; }
 
@@ -30,6 +33,15 @@ public partial class FileTreeNode : ObservableObject
     public ObservableCollection<FileTreeNode> Children { get; } = [];
     public FileTreeNode? Parent { get; private set; }
     public bool CanSelect => IsDirectory ? Children.Any(x => x.CanSelect) : !IsBinary;
+
+    /// <summary>Estimated tokens of a text file, or of every text file in a folder. Read it once the scan is complete.</summary>
+    public long Tokens => !IsDirectory
+        ? IsBinary ? 0 : TokenEstimate.From(CharacterCount, NonAsciiCount)
+        : _folderTokens ??= Children.Sum(x => x.Tokens);
+    public string TokenText => CanSelect ? TokenEstimate.Shorten(Tokens) : "";
+    public string Details => FullPath + Environment.NewLine + (IsDirectory
+        ? $"About {Tokens:N0} tokens in all text files inside"
+        : IsBinary ? SizeText : $"About {Tokens:N0} tokens, {SizeText}");
     public string SizeText => IsDirectory ? "" : FormatSize(Length);
     public string Badge => IsBinary ? "binary" : IsSensitive ? "sensitive" : "";
 
@@ -37,6 +49,12 @@ public partial class FileTreeNode : ObservableObject
     [ObservableProperty] private bool isVisible = true;
     [ObservableProperty] private bool isExpanded;
     [ObservableProperty] private bool isSelected;
+
+    /// <summary>True when the output file on show contains this file, or something in this folder.</summary>
+    [ObservableProperty] private bool isInPreview;
+
+    /// <summary>True for the row that matches the place clicked in the preview.</summary>
+    [ObservableProperty] private bool isRevealed;
 
     /// <summary>True for a project folder that can be taken out because others remain.</summary>
     [ObservableProperty] private bool canRemove;

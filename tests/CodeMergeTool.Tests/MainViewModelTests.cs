@@ -22,6 +22,7 @@ public sealed class MainViewModelTests : IDisposable
         new ExportService(NullLogger<ExportService>.Instance),
         _clipboard,
         new SettingsStore(NullLogger<SettingsStore>.Instance, Path.Combine(_settingsFolder, "settings.json")),
+        new ExportHistory(NullLogger<ExportHistory>.Instance, Path.Combine(_settingsFolder, "export-totals.json")),
         NullLogger<MainViewModel>.Instance);
 
     public void Dispose()
@@ -124,7 +125,7 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task NewestScanWinsWhenExclusionsChangeQuickly()
+    public void NewestScanWinsWhenExclusionsChangeQuickly() => OneThread.Run(async () =>
     {
         Write("a.cs", "a"); Write("b.md", "b"); Write("docs/c.cs", "c");
         await _viewModel.OpenFoldersAsync(_root);
@@ -135,7 +136,7 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.False(_viewModel.IsBusy);
         Assert.Equal(["a.cs"], Names());
-    }
+    });
 
     [Fact]
     public async Task PreviewShowsTextAndExplainsBinaryFiles()
@@ -146,6 +147,7 @@ public sealed class MainViewModelTests : IDisposable
 
         await _viewModel.ShowContentAsync(Node("a.cs"));
         Assert.Equal("class A {}", _viewModel.PreviewContent);
+        Assert.Equal(_viewModel.PreviewNode!.FullPath, _viewModel.StatusMessage);
 
         await _viewModel.ShowContentAsync(Node("icon.ico"));
         Assert.Equal("", _viewModel.PreviewContent);
@@ -320,15 +322,15 @@ public sealed class MainViewModelTests : IDisposable
         await _viewModel.OpenFoldersAsync(_root);
         _viewModel.Mode = ExportMode.FixedCount;
         _viewModel.PartCount = 3;
-        var name = _viewModel.OutputFilePreviews[1];
+        var output = _viewModel.OutputFiles[1];
 
-        await _viewModel.PreviewOutputCommand.ExecuteAsync(name);
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(output);
         var preview = _viewModel.PreviewContent;
-        Assert.Equal(name, _viewModel.PreviewTitle);
+        Assert.Equal(output.Name, _viewModel.PreviewTitle);
         Assert.False(Directory.Exists(_viewModel.OutputFolder));
 
         await _viewModel.ExportCommand.ExecuteAsync(null);
-        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, name)), preview);
+        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, output.Name)), preview);
 
         _viewModel.PartCount = 2;
         Assert.Equal("", _viewModel.PreviewContent);
@@ -338,5 +340,191 @@ public sealed class MainViewModelTests : IDisposable
         _viewModel.PartCount = 3;
         Assert.Equal("f0.cs", _viewModel.PreviewTitle);
         Assert.NotEqual("", _viewModel.PreviewContent);
+    }
+
+    [Fact]
+    public async Task ExportTotalsAddUpOverWindowsAndSessions()
+    {
+        for (var i = 0; i < 4; i++) Write($"f{i}.cs", new string('x', 4000));
+        await _viewModel.OpenFoldersAsync(_root);
+        Assert.Equal(new ExportTotals(), _viewModel.ExportTotals);
+        var other = CreateViewModel();
+        await other.OpenFoldersAsync(_root);
+
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        var once = _viewModel.ExportTotals;
+        Assert.Equal(1, once.Exports);
+        Assert.Equal(_viewModel.OutputFiles.Sum(x => (long)x.Size.Tokens), once.Tokens);
+
+        // Only ticked output files are written, so only they count.
+        other.Mode = ExportMode.FixedCount;
+        other.PartCount = 2;
+        other.OutputFiles[0].IsIncluded = false;
+        await other.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(new ExportTotals(2, once.Tokens + other.OutputFiles[1].Size.Tokens), other.ExportTotals);
+        Assert.Equal(other.ExportTotals, CreateViewModel().ExportTotals);
+
+        await _viewModel.CopyCommand.ExecuteAsync(null);
+        File.WriteAllText(Path.Combine(_settingsFolder, "export-totals.json"), "{ broken");
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(2, _viewModel.ExportTotals.Exports);
+        Assert.Equal(_viewModel.ExportTotals, CreateViewModel().ExportTotals);
+    }
+
+    [Fact]
+    public async Task LongPreviewsShowMoreUntilTheEnd()
+    {
+        var code = string.Concat(Enumerable.Range(0, 30_000).Select(x => $"var a{x};\n"));
+        Write("a.cs", code); Write("b.cs", "class B {}");
+        await _viewModel.OpenFoldersAsync(_root);
+        var text = "";
+        int? position = null;
+        _viewModel.PreviewExtended += x => text += x;
+        _viewModel.PositionRequested += x => position = x;
+        int ShowAll()
+        {
+            for (var pieces = 1; ; pieces++)
+            {
+                var before = text.Length;
+                _viewModel.ShowMorePreview();
+                if (text.Length == before) return pieces;
+            }
+        }
+
+        await _viewModel.ShowContentAsync(Node("a.cs"));
+        text = _viewModel.PreviewContent;
+        Assert.InRange(text.Length, TextPieces.PieceLength, TextPieces.PieceLength + 20);
+        Assert.EndsWith("\n", text);
+        Assert.Contains($"of {code.Length:N0}", _viewModel.PreviewNotice);
+        Assert.InRange(ShowAll(), 3, 5);
+        Assert.Equal(code, text);
+        Assert.Equal("", _viewModel.PreviewNotice);
+
+        // The last file starts far beyond the first piece.
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[0]);
+        text = _viewModel.PreviewContent;
+        Assert.Contains("class B {}", text[position!.Value..]);
+        Assert.True(position > code.Length);
+        ShowAll();
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, _viewModel.OutputFiles[0].Name)), text);
+
+        await _viewModel.ShowContentAsync(Node("a.cs"));
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        text = "";
+        _viewModel.ShowMorePreview();
+        Assert.Equal("", text);
+    }
+
+    [Fact]
+    public async Task ClickingInTheOutputPreviewShowsTheFileInTheTree()
+    {
+        Write("src/deep/a.cs", new string('x', 3000)); Write("src/b.cs", new string('y', 3000)); Write("c.md", new string('z', 3000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.Mode = ExportMode.FixedCount;
+        _viewModel.PartCount = 3;
+        FileTreeNode? revealed = null;
+        _viewModel.RevealRequested += x => revealed = x;
+
+        for (var part = 0; part < 3; part++)
+        {
+            await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[part]);
+            Assert.Equal([part + 1], HighlightedParts());
+            var text = _viewModel.PreviewContent;
+            Assert.All(_viewModel.PreviewSpans, x => Assert.Matches("^(x+|y+|z+)$", text[x.Start..x.End]));
+            Assert.NotEmpty(_viewModel.PreviewSpans);
+            foreach (var (content, name) in new[] { ("xxx", "a.cs"), ("yyy", "b.cs"), ("zzz", "c.md") })
+            {
+                Assert.Equal(text.Contains(content), Node(name).IsInPreview);
+                if (!text.Contains(content)) continue;
+                _viewModel.RevealAt(text.IndexOf(content, StringComparison.Ordinal));
+                Assert.Same(Node(name), revealed);
+            }
+        }
+
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[0]);
+        _viewModel.SearchText = "c.md";
+        _viewModel.RevealAt(_viewModel.PreviewContent.IndexOf("a.cs", StringComparison.Ordinal));
+        Assert.Same(Node("a.cs"), revealed);
+        Assert.True(revealed!.IsRevealed && revealed.IsVisible && revealed.Parent!.IsExpanded && revealed.Parent.Parent!.IsExpanded);
+        _viewModel.RevealAt(_viewModel.PreviewContent.IndexOf("deep/", StringComparison.Ordinal));
+        Assert.Equal("deep", revealed.Name);
+
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        Assert.DoesNotContain(_viewModel.Roots.SelectMany(x => x.DescendantFiles().Concat(x.DescendantFolders())), x => x.IsInPreview || x.IsRevealed);
+    }
+
+    private IEnumerable<int> HighlightedParts() => _viewModel.OutputFiles.Where(x => x.IsHighlighted).Select(x => x.Part);
+
+    [Fact]
+    public async Task ShowingASourceFileHighlightsTheOutputFilesThatTakeIt()
+    {
+        Write("a.cs", new string('x', 3000)); Write("b.cs", new string('y', 3000)); Write("c.cs", new string('z', 25000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.IncludeStructure = false;
+        _viewModel.Mode = ExportMode.SizeLimit;
+        _viewModel.MaxCharactersPerFile = 10000;
+        OutputFile? scrolledTo = null;
+        int? position = null;
+        _viewModel.OutputRevealRequested += x => scrolledTo = x;
+        _viewModel.PositionRequested += x => position = x;
+
+        await _viewModel.ShowContentAsync(Node("c.cs"));
+        Assert.Equal(3, HighlightedParts().Count());
+        Assert.Equal(HighlightedParts().First(), scrolledTo!.Part);
+        Assert.StartsWith("Divided over", _viewModel.PreviewDestination);
+
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        var target = _viewModel.OutputFiles[Assert.Single(HighlightedParts()) - 1];
+        Assert.Contains(target.Name, _viewModel.PreviewDestination);
+
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(target);
+        Assert.Contains("b.cs", _viewModel.PreviewContent[position!.Value..(position.Value + 80)]);
+        Assert.True(Node("b.cs").IsRevealed);
+
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        Node("b.cs").IsChecked = false;
+        Assert.Empty(HighlightedParts());
+        Assert.StartsWith("Not selected", _viewModel.PreviewDestination);
+    }
+
+    [Fact]
+    public async Task OnlyTickedOutputFilesAreExportedAndCopied()
+    {
+        for (var i = 0; i < 8; i++) Write($"f{i}.cs", new string('é', 2000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.Mode = ExportMode.FixedCount;
+        _viewModel.PartCount = 4;
+        Assert.True(_viewModel.AllOutputFilesIncluded);
+        var sizes = _viewModel.OutputFiles.Select(x => x.Size.Bytes).ToList();
+
+        _viewModel.OutputFiles[0].IsIncluded = _viewModel.OutputFiles[2].IsIncluded = false;
+        Assert.Null(_viewModel.AllOutputFilesIncluded);
+        Assert.Equal("2 of 4", _viewModel.OutputFileCount);
+
+        var copied = new List<string>();
+        for (var i = 0; i < 3; i++) { await _viewModel.CopyCommand.ExecuteAsync(null); copied.Add(_clipboard.Text); }
+        Assert.Equal(copied[0], copied[2]);
+
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        var written = Directory.GetFiles(_viewModel.OutputFolder).Order().ToList();
+        Assert.Equal(new[] { 1, 3 }.Select(x => _viewModel.OutputFiles[x].Name), written.Select(Path.GetFileName));
+        Assert.Equal(new[] { sizes[1], sizes[3] }, written.Select(x => new FileInfo(x).Length));
+        Assert.Equal(FileTreeNode.FormatSize(sizes[1] + sizes[3]), _viewModel.TotalSize);
+        Assert.Equal(copied.Take(2), written.Select(File.ReadAllText));
+        Assert.Contains("Merged 4 files into 2 output", _viewModel.ResultMessage);
+        Assert.Equal(_viewModel.TotalCharacters, copied.Take(2).Sum(x => (long)x.Length));
+
+        // The same content under another name keeps the ticks; other content clears them.
+        _viewModel.OutputBaseName = "Other";
+        Assert.Equal("2 of 4", _viewModel.OutputFileCount);
+        _viewModel.PartCount = 3;
+        Assert.Equal("3", _viewModel.OutputFileCount);
+
+        _viewModel.AllOutputFilesIncluded = false;
+        Assert.False(_viewModel.CanExport);
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.StartsWith("Tick", _viewModel.StatusMessage);
     }
 }
