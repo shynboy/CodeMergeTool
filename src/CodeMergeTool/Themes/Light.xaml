@@ -18,4 +18,8 @@
     <SolidColorBrush x:Key="SuccessTextBrush" Color="#14613A"/>
     <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FDF3DC"/>
     <SolidColorBrush x:Key="WarningTextBrush" Color="#7A4B00"/>
+    <!-- Totals -->
+    <SolidColorBrush x:Key="FilesFigureBrush" Color="#B45309"/>
+    <SolidColorBrush x:Key="SizeFigureBrush" Color="#0F766E"/>
+    <SolidColorBrush x:Key="OutputFigureBrush" Color="#7C3AED"/>
 </ResourceDictionary>

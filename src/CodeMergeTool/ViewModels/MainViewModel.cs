@@ -97,6 +97,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanExport))] private int selectedFiles;
     [ObservableProperty] private long totalCharacters;
     [ObservableProperty] private string estimatedTokens = "0";
+    [ObservableProperty] private string totalSize = "0 B";
     [ObservableProperty] private int estimatedOutputFiles;
     [ObservableProperty] private string copyLabel = "Copy";
     [ObservableProperty] private bool hasNoMatches;
@@ -597,6 +598,7 @@ public partial class MainViewModel : ObservableObject
         TotalCharacters = included.Sum(x => x.Size.Characters);
         var tokens = included.Sum(x => x.Size.Tokens);
         EstimatedTokens = tokens == 0 ? "0" : $"~{tokens:N0}";
+        TotalSize = FileTreeNode.FormatSize(included.Sum(x => x.Size.Bytes));
         OutputFileCount = included.Count == OutputFiles.Count ? $"{included.Count:N0}" : $"{included.Count:N0} of {OutputFiles.Count:N0}";
         _nextCopyPart = FirstIncludedFrom(0);
         OnPropertyChanged(nameof(AllOutputFilesIncluded));

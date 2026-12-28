@@ -428,7 +428,7 @@
                         <Style x:Key="Figure" TargetType="TextBlock"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
                     </StackPanel.Resources>
                     <StackPanel MinWidth="80" Margin="0,0,20,0">
-                        <TextBlock Text="{Binding SelectedFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding SelectedFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}" Foreground="{DynamicResource FilesFigureBrush}"/>
                         <TextBlock Text="files selected" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="80" Margin="0,0,20,0">
@@ -436,11 +436,15 @@
                         <TextBlock Text="characters" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="80" Margin="0,0,20,0" ToolTip="A rough estimate. Every AI model counts tokens differently.">
-                        <TextBlock Text="{Binding EstimatedTokens}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding EstimatedTokens}" Style="{StaticResource Figure}" Foreground="{DynamicResource AccentBrush}"/>
                         <TextBlock Text="tokens" Style="{StaticResource Hint}"/>
                     </StackPanel>
+                    <StackPanel MinWidth="70" Margin="0,0,20,0" ToolTip="Size on disk of the ticked output files">
+                        <TextBlock Text="{Binding TotalSize}" Style="{StaticResource Figure}" Foreground="{DynamicResource SizeFigureBrush}"/>
+                        <TextBlock Text="total size" Style="{StaticResource Hint}"/>
+                    </StackPanel>
                     <StackPanel MinWidth="70" Margin="0,0,20,0">
-                        <TextBlock Text="{Binding OutputFileCount}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding OutputFileCount}" Style="{StaticResource Figure}" Foreground="{DynamicResource OutputFigureBrush}"/>
                         <TextBlock Text="output files" Style="{StaticResource Hint}"/>
                     </StackPanel>
                 </StackPanel>

@@ -432,6 +432,7 @@ public sealed class MainViewModelTests : IDisposable
         var written = Directory.GetFiles(_viewModel.OutputFolder).Order().ToList();
         Assert.Equal(new[] { 1, 3 }.Select(x => _viewModel.OutputFiles[x].Name), written.Select(Path.GetFileName));
         Assert.Equal(new[] { sizes[1], sizes[3] }, written.Select(x => new FileInfo(x).Length));
+        Assert.Equal(FileTreeNode.FormatSize(sizes[1] + sizes[3]), _viewModel.TotalSize);
         Assert.Equal(copied.Take(2), written.Select(File.ReadAllText));
         Assert.Contains("Merged 4 files into 2 output", _viewModel.ResultMessage);
         Assert.Equal(_viewModel.TotalCharacters, copied.Take(2).Sum(x => (long)x.Length));
