@@ -3,28 +3,28 @@ using CodeMergeTool.Models;
 
 namespace CodeMergeTool.Services;
 
-/// <summary>
-/// Writes blocks into size-limited parts. A block moves to a new part when it does not fit in the current one,
-/// and is divided only when it is larger than a whole part.
-/// </summary>
-public sealed class PartWriter(ExportSettings settings, Func<int, TextWriter> openPart, CancellationToken token) : IAsyncDisposable
+/// <summary>Writes blocks into the parts laid out by a <see cref="PartPlanner"/>.</summary>
+public sealed class PartWriter(PartPlanner planner, Func<int, TextWriter> openPart, CancellationToken token) : IAsyncDisposable
 {
-    private readonly long _limit = MergeFormat.Limit(settings);
     private TextWriter? _writer;
     private MergeBlock? _block;
-    private int _part;
-    private long _current;
-    private long _roomLeft;
+    private long _contentLeft;
+    private long _room;
     private bool _partIsFull;
 
     public long CharactersWritten { get; private set; }
 
     public async Task BeginAsync(MergeBlock block, long expectedContent)
     {
-        if (_current > 0 && _current + block.Open.Length + expectedContent + block.Close.Length > _limit) await ClosePartAsync();
+        if (planner.StartsNewPart(block, expectedContent))
+        {
+            await ClosePartAsync();
+            planner.NextPart();
+        }
         _block = block;
+        _contentLeft = expectedContent;
         await WriteRawAsync(block.Open.AsMemory());
-        _roomLeft = MergeFormat.Room(_limit, _current, block);
+        _room = planner.Room(block, _contentLeft);
         _partIsFull = false;
     }
 
@@ -36,16 +36,18 @@ public sealed class PartWriter(ExportSettings settings, Func<int, TextWriter> op
             {
                 await WriteRawAsync(_block!.Close.AsMemory());
                 await ClosePartAsync();
+                planner.NextPart(_block);
                 await WriteRawAsync(_block.ContinuedOpen.AsMemory());
-                _roomLeft = MergeFormat.Room(_limit, _current, _block);
+                _room = planner.Room(_block, _contentLeft);
                 _partIsFull = false;
             }
-            var take = (int)Math.Min(content.Length, _roomLeft);
-            _partIsFull = take == _roomLeft;
+            var take = (int)Math.Min(content.Length, _room);
+            _partIsFull = take == _room;
             // Keep the two halves of an emoji or similar character together.
             if (take < content.Length && take > 1 && char.IsHighSurrogate(content.Span[take - 1])) take--;
             await WriteRawAsync(content[..take]);
-            _roomLeft -= take;
+            _room -= take;
+            _contentLeft -= take;
             content = content[take..];
         }
     }
@@ -58,9 +60,9 @@ public sealed class PartWriter(ExportSettings settings, Func<int, TextWriter> op
 
     private async Task WriteRawAsync(ReadOnlyMemory<char> text)
     {
-        _writer ??= openPart(++_part);
+        _writer ??= openPart(planner.Part);
         await _writer.WriteAsync(text, token);
-        _current += text.Length;
+        planner.Written(text.Length);
         CharactersWritten += text.Length;
     }
 
@@ -69,7 +71,6 @@ public sealed class PartWriter(ExportSettings settings, Func<int, TextWriter> op
         if (_writer is null) return;
         await _writer.DisposeAsync();
         _writer = null;
-        _current = 0;
     }
 
     public async ValueTask DisposeAsync() => await ClosePartAsync();

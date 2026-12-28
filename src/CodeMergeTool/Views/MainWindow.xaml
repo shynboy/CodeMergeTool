@@ -138,6 +138,7 @@
                                 <TreeView.ItemContainerStyle>
                                     <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
                                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
                                         <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
                                         <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                     </Style>
@@ -214,25 +215,25 @@
                         <DockPanel.Style>
                             <Style TargetType="DockPanel">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding PreviewNode}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding HasPreview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </DockPanel.Style>
                         <StackPanel DockPanel.Dock="Top" Margin="14,12,14,10">
-                            <TextBlock Text="{Binding PreviewNode.Name}" Style="{StaticResource PanelTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewNode.FullPath}"/>
+                            <TextBlock Text="{Binding PreviewTitle}" Style="{StaticResource PanelTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewNode.FullPath}"/>
                             <TextBlock Text="{Binding PreviewDetails}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                             <TextBlock Text="{Binding PreviewNotice}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                         </StackPanel>
-                        <TextBox x:Name="ContentBox" Text="{Binding PreviewContent, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12,8,2,2" Margin="1"
+                        <TextBox x:Name="ContentBox" TextChanged="OnContentChanged" Text="{Binding PreviewContent, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12,8,2,2" Margin="1"
                                  Background="{DynamicResource SurfaceAltBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="File content"/>
                     </DockPanel>
-                    <TextBlock Text="Click a file to read it here." HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="Click a file, or a name under Files to write, to read it here." HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding PreviewNode}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding HasPreview}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
@@ -253,13 +254,22 @@
                         </WrapPanel>
                         <CheckBox Content="Start with the folder structure" Margin="-3,2,0,0" IsChecked="{Binding IncludeStructure}"/>
                         <TextBlock Text="Size" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
-                        <RadioButton GroupName="Size" Content="One file" IsChecked="{Binding IsMultipleFiles, Converter={StaticResource InverseBooleanConverter}}"/>
-                        <RadioButton GroupName="Size" Content="Several files with a size limit" IsChecked="{Binding IsMultipleFiles}"/>
-                        <DockPanel Margin="24,2,0,0" Visibility="{Binding IsMultipleFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <RadioButton GroupName="Size" Content="One file" IsChecked="{Binding Mode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter={x:Static models:ExportMode.SingleFile}}"/>
+                        <RadioButton GroupName="Size" Content="Limit the size of each file" IsChecked="{Binding Mode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter={x:Static models:ExportMode.SizeLimit}}"/>
+                        <DockPanel Margin="24,2,0,0" Visibility="{Binding IsSizeLimit, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBox DockPanel.Dock="Right" Width="90" Text="{Binding MaxCharactersPerFile, UpdateSourceTrigger=PropertyChanged}"
                                      AutomationProperties.Name="Maximum characters per file"/>
                             <TextBlock Text="Characters per file" VerticalAlignment="Center"/>
                         </DockPanel>
+                        <RadioButton GroupName="Size" Content="Split into a number of files" IsChecked="{Binding Mode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter={x:Static models:ExportMode.FixedCount}}"/>
+                        <StackPanel Margin="24,2,0,0" Visibility="{Binding IsFixedCount, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <DockPanel>
+                                <TextBox DockPanel.Dock="Right" Width="90" Text="{Binding PartCount, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Number of files"/>
+                                <TextBlock Text="Number of files" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding PartSizeHint}" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                        </StackPanel>
 
                         <TextBlock Text="File name" Style="{StaticResource FieldLabel}"/>
                         <TextBox Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Without the extension" AutomationProperties.Name="Output file name"/>
@@ -271,14 +281,20 @@
                         <!-- Wraps so that a long path is always visible in full. -->
                         <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AutomationProperties.Name="Output folder"/>
                         <TextBlock Text="Files to write" Style="{StaticResource FieldLabel}"/>
-                        <ItemsControl ItemsSource="{Binding OutputFilePreviews}" MaxHeight="110" FontFamily="Cascadia Mono, Consolas" FontSize="12" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding OutputFilePreviews}" MaxHeight="132" FontFamily="Cascadia Mono, Consolas" FontSize="12" Focusable="False">
                             <ItemsControl.Template>
                                 <ControlTemplate TargetType="ItemsControl">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
                                 </ControlTemplate>
                             </ItemsControl.Template>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate><TextBlock Text="{Binding}" Margin="0,1" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource QuietButton}" Height="22" Padding="6,0" Margin="-6,0,0,0" HorizontalContentAlignment="Left"
+                                            Foreground="{DynamicResource AccentBrush}" ToolTip="Preview this file without writing it"
+                                            Command="{Binding DataContext.PreviewOutputCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+                                    </Button>
+                                </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="{Binding OutputPreviewSummary}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>

@@ -1,6 +1,6 @@
 namespace CodeMergeTool.Models;
 
-public enum ExportMode { SingleFile, MultipleFiles }
+public enum ExportMode { SingleFile, SizeLimit, FixedCount }
 
 public enum OutputFormat { Text, Markdown }
 
@@ -13,5 +13,6 @@ public sealed record ExportSettings(
     string OutputBaseName,
     ExportMode Mode,
     int MaxCharactersPerFile,
+    int PartCount,
     OutputFormat Format,
     bool IncludeStructure);

@@ -36,6 +36,7 @@ public partial class FileTreeNode : ObservableObject
     [ObservableProperty] private bool? isChecked = true;
     [ObservableProperty] private bool isVisible = true;
     [ObservableProperty] private bool isExpanded;
+    [ObservableProperty] private bool isSelected;
 
     /// <summary>True for a project folder that can be taken out because others remain.</summary>
     [ObservableProperty] private bool canRemove;

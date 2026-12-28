@@ -57,7 +57,7 @@ public sealed class MainViewModelTests : IDisposable
         Write("a.cs", string.Concat(Enumerable.Repeat("Tiếng Việt có dấu đầy đủ ", 400)));
         Write("b.cs", "class B {}");
         await _viewModel.OpenFoldersAsync(_root);
-        _viewModel.IsMultipleFiles = severalFiles;
+        _viewModel.Mode = severalFiles ? ExportMode.SizeLimit : ExportMode.SingleFile;
         _viewModel.MaxCharactersPerFile = 1000;
 
         await _viewModel.ExportCommand.ExecuteAsync(null);
@@ -77,7 +77,7 @@ public sealed class MainViewModelTests : IDisposable
         Write("MergedCode_notes.txt", "written by hand");
         await _viewModel.OpenFoldersAsync(_root);
         if (besideSources) _viewModel.OutputFolder = _root;
-        _viewModel.IsMultipleFiles = true;
+        _viewModel.Mode = ExportMode.SizeLimit;
         _viewModel.MaxCharactersPerFile = 1000;
         await _viewModel.ExportCommand.ExecuteAsync(null);
 
@@ -157,7 +157,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         Write("a.cs", new string('§', 1500));
         await _viewModel.OpenFoldersAsync(_root);
-        _viewModel.IsMultipleFiles = true;
+        _viewModel.Mode = ExportMode.SizeLimit;
         _viewModel.MaxCharactersPerFile = 1000;
         Assert.Equal("Copy part 1 of 3", _viewModel.CopyLabel);
 
@@ -173,7 +173,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Contains("(continued)", copied[2]);
         Assert.Equal(copied[0], copied[3]);
 
-        _viewModel.IsMultipleFiles = false;
+        _viewModel.Mode = ExportMode.SingleFile;
         Assert.Equal("Copy", _viewModel.CopyLabel);
     }
 
@@ -291,5 +291,52 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Null(Type(".cs").IsChecked);
         Type(".cs").IsChecked = false;
         Assert.Equal(0, _viewModel.SelectedFiles);
+    }
+
+    [Fact]
+    public async Task SplittingIntoFiveFilesWritesFiveEvenFiles()
+    {
+        for (var i = 0; i < 12; i++) Write($"f{i}.cs", new string('x', 900 + 700 * (i % 4)));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.Mode = ExportMode.FixedCount;
+        _viewModel.PartCount = 5;
+        Assert.Equal(5, _viewModel.EstimatedOutputFiles);
+
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+
+        var sizes = Directory.GetFiles(_viewModel.OutputFolder).Select(x => new FileInfo(x).Length).ToList();
+        Assert.Equal(5, sizes.Count);
+        Assert.All(sizes, x => Assert.InRange(x, sizes.Average() * 0.75, sizes.Average() * 1.25));
+
+        _viewModel.PartCount = 1;
+        await _viewModel.CopyCommand.ExecuteAsync(null);
+        Assert.Equal("", _clipboard.Text);
+    }
+
+    [Fact]
+    public async Task OutputPreviewEqualsTheExportedFile()
+    {
+        for (var i = 0; i < 6; i++) Write($"f{i}.cs", new string((char)('p' + i), 2000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.Mode = ExportMode.FixedCount;
+        _viewModel.PartCount = 3;
+        var name = _viewModel.OutputFilePreviews[1];
+
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(name);
+        var preview = _viewModel.PreviewContent;
+        Assert.Equal(name, _viewModel.PreviewTitle);
+        Assert.False(Directory.Exists(_viewModel.OutputFolder));
+
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, name)), preview);
+
+        _viewModel.PartCount = 2;
+        Assert.Equal("", _viewModel.PreviewContent);
+        Assert.Contains("changed", _viewModel.PreviewNotice);
+
+        await _viewModel.ShowContentAsync(Node("f0.cs"));
+        _viewModel.PartCount = 3;
+        Assert.Equal("f0.cs", _viewModel.PreviewTitle);
+        Assert.NotEqual("", _viewModel.PreviewContent);
     }
 }

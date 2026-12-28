@@ -16,8 +16,9 @@ public sealed class ProjectSettings
     public string OutputBaseName { get; set; } = "MergedCode";
     public string ExcludeExtensions { get; set; } = "dll; exe; pdb; obj; cache; png; jpg; zip; 7z";
     public string ExcludeFolders { get; set; } = "bin; obj; .git; .vs; .idea; node_modules; TestResults";
-    public bool IsMultipleFiles { get; set; }
+    public ExportMode Mode { get; set; }
     public int MaxCharactersPerFile { get; set; } = 20000;
+    public int PartCount { get; set; } = 5;
     public bool IsMarkdown { get; set; }
     public bool IncludeStructure { get; set; } = true;
     public bool UseGitIgnore { get; set; } = true;

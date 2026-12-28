@@ -87,37 +87,43 @@ public static class MergeFormat
     public static MergeEstimate Estimate(IReadOnlyList<FileTreeNode> files, ExportSettings settings)
     {
         if (files.Count == 0) return new MergeEstimate(0, 0, 0);
-        var limit = Limit(settings);
-        long total = 0, current = 0;
-        var parts = 1;
+        var tree = settings.IncludeStructure ? DrawTree(files, settings.Sources).Length : 0;
+        var planner = new PartPlanner(settings, UndividedLength(files, settings, tree));
+        long total = 0;
 
         void Add(MergeBlock block, long content)
         {
-            if (current > 0 && current + block.Open.Length + content + block.Close.Length > limit) { parts++; current = 0; }
+            if (planner.StartsNewPart(block, content)) planner.NextPart();
             var open = block.Open;
             while (true)
             {
-                var take = Math.Min(content, Room(limit, current + open.Length, block));
-                var length = open.Length + take + block.Close.Length;
-                total += length; current += length; content -= take;
+                planner.Written(open.Length);
+                var take = Math.Min(content, planner.Room(block, content));
+                planner.Written(take + block.Close.Length);
+                total += open.Length + take + block.Close.Length;
+                content -= take;
                 if (content == 0) return;
-                parts++; current = 0; open = block.ContinuedOpen;
+                planner.NextPart(block);
+                open = block.ContinuedOpen;
             }
         }
 
-        if (settings.IncludeStructure) Add(Structure(settings), DrawTree(files, settings.Sources).Length);
+        if (settings.IncludeStructure) Add(Structure(settings), tree);
         foreach (var file in files) Add(File(file, settings), file.CharacterCount);
 
         // Rough averages: tokenizers differ, code runs at 3 to 4 characters a token and accented text is denser.
         var nonAscii = files.Sum(x => x.NonAsciiCount);
-        return new MergeEstimate(total, (long)Math.Ceiling((total - nonAscii) / 3.5 + nonAscii / 1.5), parts);
+        return new MergeEstimate(total, (long)Math.Ceiling((total - nonAscii) / 3.5 + nonAscii / 1.5), planner.Part);
     }
 
-    public static long Limit(ExportSettings settings) =>
-        settings.Mode == ExportMode.SingleFile ? long.MaxValue : settings.MaxCharactersPerFile;
+    /// <summary>Characters in the output if it were one part.</summary>
+    public static long UndividedLength(IReadOnlyList<FileTreeNode> files, ExportSettings settings, int treeLength)
+    {
+        var total = files.Sum(x => Length(File(x, settings), x.CharacterCount));
+        return settings.IncludeStructure ? total + Length(Structure(settings), treeLength) : total;
 
-    /// <summary>Content that still fits in a part. Always positive, so that a very long path cannot stall the split.</summary>
-    public static long Room(long limit, long used, MergeBlock block) => Math.Max(2, limit - used - block.Close.Length);
+        static long Length(MergeBlock block, long content) => block.Open.Length + content + block.Close.Length;
+    }
 
     private static string RelativePath(FileTreeNode file, IReadOnlyList<SourceFolder> sources)
     {

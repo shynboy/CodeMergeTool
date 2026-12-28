@@ -17,8 +17,8 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 ## Using it
 1. Drop one or more project folders on the window, or press Ctrl+O. Dropping more folders, or Ctrl+Shift+O, adds them to the open project. F5 scans again and keeps your selection.
 2. Pick files in the tree. Click a name to read the file, press Space to select or clear it, and press Ctrl+F to search. **File types** selects or clears every file with an extension.
-3. Check the size and the rough token count at the bottom.
-4. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. With a size limit, each press of **Copy** takes the next part.
+3. Check the size and the rough token count at the bottom. Click a name under **Files to write** to read that output before it is written.
+4. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. When the output is split, each press of **Copy** takes the next part.
 
 - Output is plain text or Markdown, starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.
 - A folder inside another chosen folder is not added separately, so no file is merged twice.
@@ -39,7 +39,8 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 - A scan reads text files up to 16 MB to detect binary content and count characters exactly. Larger files are estimated from their size.
 - Export reads files again using asynchronous buffered streams.
 - Export cancellation is supported.
-- Multi-part output stays within the configured UTF-16 character count. A file moves whole to the next part when it does not fit, and is divided only when it is larger than a part.
+- Output split into a number of files gives each an even share of the characters. A file may run a tenth over or under its share so that a source file is not divided needlessly.
+- Output with a size limit stays within the configured UTF-16 character count. A file moves whole to the next part when it does not fit, and is divided only when it is larger than a part.
 - Unreadable files are skipped and reported in the completion summary.
 
 ## Notes

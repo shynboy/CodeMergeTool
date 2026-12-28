@@ -45,11 +45,12 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
     {
         var warnings = new List<string>();
         var exported = 0;
-        await using var writer = new PartWriter(settings, openPart, token);
+        var tree = settings.IncludeStructure ? MergeFormat.DrawTree(files, settings.Sources) : "";
+        var planner = new PartPlanner(settings, MergeFormat.UndividedLength(files, settings, tree.Length));
+        await using var writer = new PartWriter(planner, openPart, token);
 
         if (settings.IncludeStructure)
         {
-            var tree = MergeFormat.DrawTree(files, settings.Sources);
             await writer.BeginAsync(MergeFormat.Structure(settings), tree.Length);
             await writer.WriteAsync(tree.AsMemory());
             await writer.EndAsync();

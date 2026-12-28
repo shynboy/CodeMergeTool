@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using CodeMergeTool.Models;
 using CodeMergeTool.Services;
@@ -66,11 +67,10 @@ public partial class MainWindow : Window
         await _viewModel.AddFoldersAsync(paths);
     }
 
-    private async void OnTreeSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
-    {
+    private async void OnTreeSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         await _viewModel.ShowContentAsync(e.NewValue as FileTreeNode);
-        ContentBox.ScrollToHome();
-    }
+
+    private void OnContentChanged(object sender, TextChangedEventArgs e) => ContentBox.ScrollToHome();
 
     private void OnTreeKeyDown(object sender, KeyEventArgs e)
     {

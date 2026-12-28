@@ -13,8 +13,8 @@ public sealed class MergeFormatTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private ExportSettings Settings(OutputFormat format, int? limit = null, bool structure = false) => new(
-        [new SourceFolder(_root, "Demo")], Path.Combine(_root, "out"), "Merged", limit is null ? ExportMode.SingleFile : ExportMode.MultipleFiles,
-        limit ?? 0, format, structure);
+        [new SourceFolder(_root, "Demo")], Path.Combine(_root, "out"), "Merged", limit is null ? ExportMode.SingleFile : ExportMode.SizeLimit,
+        limit ?? 0, 1, format, structure);
 
     private FileTreeNode AddFile(string name, string content)
     {
@@ -90,5 +90,29 @@ public sealed class MergeFormatTests : IDisposable
         var text = Assert.Single(await Build([gone, kept], Settings(OutputFormat.Markdown)));
         Assert.DoesNotContain("gone.cs", text);
         Assert.Contains("kept.cs", text);
+    }
+
+    [Fact]
+    public async Task SetNumberOfPartsIsMetEvenlyAndMatchesTheEstimate()
+    {
+        var random = new Random(11);
+        for (var round = 0; round < 80; round++)
+        {
+            var files = Enumerable.Range(0, random.Next(1, 12))
+                .Select(i => AddFile($"f{i}.cs", new string('§', random.Next(5) == 0 ? 30000 : random.Next(6000)))).ToList();
+            var count = random.Next(2, 9);
+            var settings = Settings(round % 2 == 0 ? OutputFormat.Text : OutputFormat.Markdown, structure: round % 3 == 0)
+                with { Mode = ExportMode.FixedCount, PartCount = count };
+            if (files.Sum(x => x.CharacterCount) < count * 2000) continue;
+
+            var parts = await Build(files, settings);
+            var estimate = MergeFormat.Estimate(files, settings);
+
+            Assert.Equal(count, parts.Count);
+            Assert.Equal((estimate.Parts, estimate.Characters), (parts.Count, parts.Sum(x => (long)x.Length)));
+            Assert.Equal(files.Sum(x => x.CharacterCount), parts.Sum(x => x.Count(c => c == '§')));
+            var average = parts.Average(x => x.Length);
+            Assert.All(parts, x => Assert.InRange(x.Length, average * 0.6, average * 1.4));
+        }
     }
 }
