@@ -34,12 +34,12 @@
         <!-- Project folder -->
         <Grid Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBox Text="{Binding FolderSummary, Mode=OneWay}" ToolTip="{Binding FolderList}" IsReadOnly="True" Tag="No folders chosen" Height="34" Padding="8,8"
-                     AutomationProperties.Name="Project folders"/>
-            <Button Grid.Column="1" Content="Choose folders" Margin="8,0,0,0" Command="{Binding BrowseRootCommand}"
+            <Button Content="Choose folders" Margin="0,0,8,0" Command="{Binding BrowseRootCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Open one or more folders as a project (Ctrl+O)"/>
+            <TextBox Grid.Column="1" Text="{Binding FolderSummary, Mode=OneWay}" ToolTip="{Binding FolderList}" IsReadOnly="True" Tag="No folders chosen" Height="34" Padding="8,8"
+                     AutomationProperties.Name="Project folders"/>
             <Button Grid.Column="2" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
                     ToolTip="Scan again and keep the current selection (F5)" AutomationProperties.Name="Scan again">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource RefreshIcon}"/>
