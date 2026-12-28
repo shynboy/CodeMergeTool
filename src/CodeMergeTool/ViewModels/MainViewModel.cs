@@ -15,6 +15,9 @@ public sealed record RecentProject(IReadOnlyList<string> Folders)
 {
     public string Label => Folders.Count == 1 ? Folders[0] : $"{Folders[0]} and {Folders.Count - 1} more";
     public string Details => string.Join(Environment.NewLine, Folders);
+
+    // Screen readers read this for the list entry.
+    public override string ToString() => Label;
 }
 
 public partial class MainViewModel : ObservableObject
