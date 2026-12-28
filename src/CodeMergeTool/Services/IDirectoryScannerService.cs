@@ -4,6 +4,5 @@ namespace CodeMergeTool.Services;
 
 public interface IDirectoryScannerService
 {
-    Task<FileTreeNode> ScanAsync(string rootPath, IReadOnlySet<string> excludedExtensions, IReadOnlySet<string> excludedFolderNames,
-        IProgress<double>? progress, CancellationToken cancellationToken);
+    Task<FileTreeNode> ScanAsync(string rootPath, ScanOptions options, CancellationToken cancellationToken);
 }

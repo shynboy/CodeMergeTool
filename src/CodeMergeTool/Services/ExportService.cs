@@ -8,8 +8,14 @@ namespace CodeMergeTool.Services;
 public sealed class ExportService(ILogger<ExportService> logger) : IExportService
 {
     private const int BufferSize = 64 * 1024;
-    private const string Separator = "\n==================================================\n";
+    private const string Rule = "==================================================";
+    private const string Footer = $"\n{Rule}\nEND FILE\n{Rule}\n";
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
+
+    /// <summary>Characters a file adds to the output, including the lines around its content.</summary>
+    public static long OutputLength(FileTreeNode file) => Header(file).Length + file.CharacterCount + Footer.Length;
+
+    private static string Header(FileTreeNode file) => $"\n{Rule}\nFILE: {file.FullPath}\n{Rule}\n";
 
     public async Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings,
         IProgress<ExportProgress> progress, CancellationToken cancellationToken)
@@ -32,7 +38,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
                 try
                 {
                     progress.Report(new ExportProgress($"Reading {file.Name}...", index * 100d / total));
-                    await writer.WriteAsync($"\n==================================================\nFILE: {file.FullPath}\n==================================================\n");
+                    await writer.WriteAsync(Header(file));
                     await using var stream = new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
                         BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
                     using var reader = new StreamReader(stream, Encoding.UTF8, true, BufferSize, leaveOpen: false);
@@ -40,7 +46,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
                     int read;
                     while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
                         await writer.WriteAsync(buffer.AsMemory(0, read));
-                    await writer.WriteAsync("\n==================================================\nEND FILE\n==================================================\n");
+                    await writer.WriteAsync(Footer);
                     exported++;
                 }
                 catch (OperationCanceledException) { throw; }
@@ -105,9 +111,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
         private void EnsureWriter()
         {
             if (_writer is not null) return;
-            var name = _settings.Mode == ExportMode.SingleFile
-                ? $"{_settings.OutputBaseName}.txt"
-                : $"{_settings.OutputBaseName}_{_part:000}.txt";
+            var name = OutputNaming.FileName(_settings.OutputBaseName, _settings.Mode, _part);
             var path = Path.Combine(_settings.OutputFolder, name);
             _writer = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan), Utf8);

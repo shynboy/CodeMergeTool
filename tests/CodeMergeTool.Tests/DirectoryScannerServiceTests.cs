@@ -1,3 +1,5 @@
+using System.IO;
+using CodeMergeTool.Models;
 using CodeMergeTool.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -23,9 +25,9 @@ public sealed class DirectoryScannerServiceTests
             var scanner = new DirectoryScannerService(NullLogger<DirectoryScannerService>.Instance);
             var tree = await scanner.ScanAsync(
                 root,
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-                new HashSet<string>(["bin", "obj"], StringComparer.OrdinalIgnoreCase),
-                null,
+                new ScanOptions(
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                    new HashSet<string>(["bin", "obj"], StringComparer.OrdinalIgnoreCase)),
                 CancellationToken.None);
 
             var paths = tree.DescendantFiles().Select(file => file.FullPath).ToArray();

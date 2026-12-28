@@ -1,118 +1,272 @@
 <Window x:Class="CodeMergeTool.Views.MainWindow"
- xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:models="clr-namespace:CodeMergeTool.Models"
- Title="Code Merge Tool" Height="820" Width="1240" MinHeight="650" MinWidth="950"
- Background="#F4F6FA" WindowStartupLocation="CenterScreen">
- <Grid Margin="16">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Border Background="White" CornerRadius="10" Padding="12" Grid.Row="0">
-   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock Text="Working folder" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4"/>
-    <TextBox Grid.Column="1" Text="{Binding RootFolder, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"/>
-    <Button Grid.Column="2" Content="Browse folder" Command="{Binding BrowseRootCommand}"/>
-   </Grid>
-  </Border>
-  <Grid Grid.Row="1" Margin="0,10">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <GroupBox Header="Project files" Grid.Column="0" Background="White">
-    <DockPanel>
-     <TextBox DockPanel.Dock="Top" ToolTip="Filter folders and files" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-     <TreeView ItemsSource="{Binding Roots}" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
-      <TreeView.ItemContainerStyle>
-       <Style TargetType="TreeViewItem">
-        <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-       </Style>
-      </TreeView.ItemContainerStyle>
-      <TreeView.Resources>
-       <HierarchicalDataTemplate DataType="{x:Type models:FileTreeNode}" ItemsSource="{Binding Children}">
-        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="True"
-                  Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-       </HierarchicalDataTemplate>
-      </TreeView.Resources>
-     </TreeView>
-    </DockPanel>
-   </GroupBox>
-   <StackPanel Grid.Column="1">
-    <GroupBox Header="Export preview" Background="White">
-     <StackPanel>
-      <TextBlock Text="Selected files" Foreground="#64748B"/>
-      <TextBlock Text="{Binding SelectedFiles}" FontSize="24" FontWeight="Bold" Margin="0,0,0,10"/>
-      <TextBlock Text="Total source characters" Foreground="#64748B"/>
-      <TextBlock Text="{Binding TotalCharacters, StringFormat={}{0:N0}}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
-      <TextBlock Text="Estimated output files" Foreground="#64748B"/>
-      <TextBlock Text="{Binding EstimatedOutputFiles}" FontSize="20" FontWeight="SemiBold"/>
-     </StackPanel>
-    </GroupBox>
-    <GroupBox Header="Output files preview" Background="White">
-     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Text="{Binding OutputPreviewSummary}" Foreground="#64748B" FontSize="11" Margin="2,0,2,5"/>
-      <ListBox ItemsSource="{Binding OutputFilePreviews}" Height="110" MaxHeight="150"
-               BorderThickness="0" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto">
-       <ListBox.ItemTemplate>
-        <DataTemplate>
-         <StackPanel Orientation="Horizontal" Margin="2">
-          <TextBlock Text="&#x1F4C4;" Margin="0,0,8,0"/>
-          <TextBlock Text="{Binding}" FontFamily="Consolas"/>
-         </StackPanel>
-        </DataTemplate>
-       </ListBox.ItemTemplate>
-      </ListBox>
-     </DockPanel>
-    </GroupBox>
-    <GroupBox Header="Exclude extensions" Background="White">
-     <StackPanel>
-      <TextBox Text="{Binding ExcludeExtensions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" Height="55" TextWrapping="Wrap"
-               ToolTip="Semicolon-separated extensions, e.g. .dll;.exe;.pdb"/>
-      <TextBlock Text="Separate extensions with semicolons (;)" Foreground="#64748B" FontSize="11" Margin="2,3,2,0"/>
-     </StackPanel>
-    </GroupBox>
-    <GroupBox Header="Exclude folders" Background="White">
-     <StackPanel>
-      <TextBox Text="{Binding ExcludeFolders, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" Height="65" TextWrapping="Wrap"
-               ToolTip="Semicolon-separated folder names, e.g. bin;obj;.git;node_modules"/>
-      <TextBlock Text="Folder names only; matching is case-insensitive and applies at any depth." Foreground="#64748B" FontSize="11" TextWrapping="Wrap" Margin="2,3,2,0"/>
-     </StackPanel>
-    </GroupBox>
-    <GroupBox Header="Export mode" Background="White">
-     <StackPanel>
-      <RadioButton Content="Export to single file" IsChecked="{Binding IsMultipleFiles, Converter={StaticResource InverseBooleanConverter}}" Margin="4"/>
-      <RadioButton Content="Export to multiple files" IsChecked="{Binding IsMultipleFiles}" Margin="4"/>
-      <DockPanel Margin="4">
-       <TextBlock Text="Maximum characters per file" VerticalAlignment="Center"/>
-       <TextBox Width="110" Text="{Binding MaxCharactersPerFile, UpdateSourceTrigger=PropertyChanged}"/>
-      </DockPanel>
-     </StackPanel>
-    </GroupBox>
-   </StackPanel>
-  </Grid>
-  <Border Grid.Row="2" Background="White" CornerRadius="10" Padding="10">
-   <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <Grid Grid.Row="0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <TextBlock Text="Output folder" VerticalAlignment="Center" FontWeight="SemiBold"/>
-     <TextBox Grid.Column="1" Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}"/>
-     <Button Grid.Column="2" Content="Browse" Command="{Binding BrowseOutputCommand}"/>
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:CodeMergeTool.Models"
+        Title="Code Merge Tool" Height="820" Width="1240" MinHeight="560" MinWidth="960"
+        FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextBrush}"
+        Background="{DynamicResource WindowBrush}" WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" AllowDrop="True"
+        PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop">
+    <Window.InputBindings>
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding BrowseRootCommand}"/>
+        <KeyBinding Key="F5" Command="{Binding ScanCommand}"/>
+        <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportCommand}"/>
+    </Window.InputBindings>
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Project folder -->
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox Text="{Binding RootFolder, Mode=OneWay}" IsReadOnly="True" Tag="No project folder chosen" Height="34" Padding="8,8"
+                     AutomationProperties.Name="Project folder"/>
+            <Button Grid.Column="1" Content="Choose folder" Margin="8,0,0,0" Command="{Binding BrowseRootCommand}"
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Choose a project folder (Ctrl+O)"/>
+            <Button Grid.Column="2" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
+                    ToolTip="Scan again and keep the current selection (F5)" AutomationProperties.Name="Scan again">
+                <Path Style="{StaticResource IconStyle}" Data="{StaticResource RefreshIcon}"/>
+            </Button>
+            <Button Grid.Column="3" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
+                    ToolTip="Switch between light and dark" AutomationProperties.Name="Switch theme">
+                <Path Style="{StaticResource IconStyle}" Data="{StaticResource ThemeIcon}"/>
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" MinWidth="290"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="6*" MinWidth="240"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="300" MinWidth="260"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Files -->
+            <Border Style="{StaticResource Panel}">
+                <Grid>
+                    <DockPanel Visibility="{Binding HasProject, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Grid DockPanel.Dock="Top" Margin="12,12,12,6">
+                            <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Tag="Find files or folders"
+                                     Padding="30,7,8,7" ToolTip="Find files or folders (Ctrl+F)" AutomationProperties.Name="Find files or folders"/>
+                            <Path Style="{StaticResource IconStyle}" Data="{StaticResource SearchIcon}" Stroke="{DynamicResource TextMutedBrush}"
+                                  HorizontalAlignment="Left" Margin="10,0,0,0" IsHitTestVisible="False"/>
+                        </Grid>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,0,8,4" LastChildFill="False">
+                            <Button Style="{StaticResource QuietButton}" Content="Select all" Command="{Binding SelectAllCommand}"
+                                    ToolTip="Select every listed file. Files that may hold secrets are left out."/>
+                            <Button Style="{StaticResource QuietButton}" Content="Clear" Command="{Binding ClearSelectionCommand}" ToolTip="Clear the selection of every listed file"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Padding="6,0" Command="{Binding CollapseAllCommand}"
+                                    ToolTip="Collapse all folders" AutomationProperties.Name="Collapse all folders">
+                                <Path Style="{StaticResource IconStyle}" Data="{StaticResource CollapseIcon}"/>
+                            </Button>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Padding="6,0" Command="{Binding ExpandAllCommand}"
+                                    ToolTip="Expand all folders" AutomationProperties.Name="Expand all folders">
+                                <Path Style="{StaticResource IconStyle}" Data="{StaticResource ExpandIcon}"/>
+                            </Button>
+                        </DockPanel>
+                        <Grid>
+                            <TreeView x:Name="FileTree" ItemsSource="{Binding Roots}" Margin="8,0,2,8" SelectedItemChanged="OnTreeSelectionChanged"
+                                      PreviewKeyDown="OnTreeKeyDown" AutomationProperties.Name="Project files"
+                                      IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
+                                <TreeView.ItemContainerStyle>
+                                    <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+                                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                        <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                    </Style>
+                                </TreeView.ItemContainerStyle>
+                                <TreeView.ItemTemplate>
+                                    <HierarchicalDataTemplate DataType="{x:Type models:FileTreeNode}" ItemsSource="{Binding Children}">
+                                        <Grid Background="Transparent" ToolTip="{Binding FullPath}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanSelect, Mode=OneWay}" Focusable="False"
+                                                      VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"/>
+                                            <Path x:Name="Icon" Grid.Column="1" Style="{StaticResource IconStyle}" Data="{StaticResource FileIcon}"
+                                                  Stroke="{DynamicResource TextMutedBrush}" Margin="4,0,6,0"/>
+                                            <TextBlock x:Name="Label" Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="BadgeText" Grid.Column="3" Text="{Binding Badge}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="12" MinWidth="58" TextAlignment="Right" Margin="6,0,6,0"
+                                                       VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </Grid>
+                                        <HierarchicalDataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsDirectory}" Value="True">
+                                                <Setter TargetName="Icon" Property="Data" Value="{StaticResource FolderIcon}"/>
+                                                <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource FolderBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsBinary}" Value="True">
+                                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSensitive}" Value="True">
+                                                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                            </DataTrigger>
+                                        </HierarchicalDataTemplate.Triggers>
+                                    </HierarchicalDataTemplate>
+                                </TreeView.ItemTemplate>
+                            </TreeView>
+                            <TextBlock Style="{StaticResource Hint}" Text="No file or folder matches." HorizontalAlignment="Center" Margin="0,32,0,0"
+                                       Visibility="{Binding HasNoMatches, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        </Grid>
+                    </DockPanel>
+                    <StackPanel VerticalAlignment="Center" Margin="24" Visibility="{Binding HasProject, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}">
+                        <Path Style="{StaticResource IconStyle}" Data="{StaticResource FolderIcon}" Stroke="{DynamicResource FolderBrush}"
+                              Width="40" Height="40" Stretch="Uniform" StrokeThickness="2"/>
+                        <TextBlock Text="Drop a project folder here" Style="{StaticResource PanelTitle}" FontSize="16" HorizontalAlignment="Center" Margin="0,14,0,6"/>
+                        <TextBlock Style="{StaticResource Hint}" TextAlignment="Center" Text="Then pick the files to merge into text for your AI chat."/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="Choose folder" HorizontalAlignment="Center" Margin="0,18,0,0" Command="{Binding BrowseRootCommand}"
+                                IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+
+            <!-- File content -->
+            <Border Grid.Column="2" Style="{StaticResource Panel}">
+                <Grid>
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PreviewNode}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <StackPanel DockPanel.Dock="Top" Margin="14,12,14,10">
+                            <TextBlock Text="{Binding PreviewNode.Name}" Style="{StaticResource PanelTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewNode.FullPath}"/>
+                            <TextBlock Text="{Binding PreviewDetails}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding PreviewNotice}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <TextBox x:Name="ContentBox" Text="{Binding PreviewContent, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12,8,2,2" Margin="1"
+                                 Background="{DynamicResource SurfaceAltBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
+                                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="File content"/>
+                    </DockPanel>
+                    <TextBlock Text="Click a file to read it here." HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PreviewNode}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+
+            <!-- Settings -->
+            <Border Grid.Column="4" Style="{StaticResource Panel}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,1">
+                    <StackPanel Margin="14,12,14,14" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
+                        <TextBlock Text="Output" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
+                        <RadioButton Content="One file" Margin="0,8,0,0" IsChecked="{Binding IsMultipleFiles, Converter={StaticResource InverseBooleanConverter}}"/>
+                        <RadioButton Content="Several files with a size limit" IsChecked="{Binding IsMultipleFiles}"/>
+                        <DockPanel Margin="24,2,0,0" Visibility="{Binding IsMultipleFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBox DockPanel.Dock="Right" Width="90" Text="{Binding MaxCharactersPerFile, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Maximum characters per file"/>
+                            <TextBlock Text="Characters per file" VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <TextBlock Text="File name" Style="{StaticResource FieldLabel}"/>
+                        <TextBox Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Without the .txt extension" AutomationProperties.Name="Output file name"/>
+                        <TextBlock Text="Folder" Style="{StaticResource FieldLabel}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse" Margin="6,0,0,0" Padding="10,0" Command="{Binding BrowseOutputCommand}"/>
+                            <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding OutputFolder}" Height="34" Padding="8,8" AutomationProperties.Name="Output folder"/>
+                        </DockPanel>
+                        <TextBlock Text="Files to write" Style="{StaticResource FieldLabel}"/>
+                        <ItemsControl ItemsSource="{Binding OutputFilePreviews}" MaxHeight="110" FontFamily="Cascadia Mono, Consolas" FontSize="12" Focusable="False">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" Margin="0,1" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding OutputPreviewSummary}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+
+                        <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="0,16,0,14"/>
+                        <TextBlock Text="Leave out" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
+                        <TextBlock Text="File extensions" Style="{StaticResource FieldLabel}" Margin="0,10,0,5"/>
+                        <TextBox Text="{Binding ExcludeExtensions, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" MinHeight="52" AutomationProperties.Name="File extensions to leave out"/>
+                        <TextBlock Text="Folder names" Style="{StaticResource FieldLabel}"/>
+                        <TextBox Text="{Binding ExcludeFolders, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" MinHeight="52" AutomationProperties.Name="Folder names to leave out"/>
+                        <TextBlock Text="Separate entries with semicolons. Folder names apply at any depth." Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Export result -->
+        <Border Grid.Row="2" CornerRadius="8" Margin="0,10,0,0" Padding="14,8,8,8"
+                Visibility="{Binding HasResult, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource SuccessSurfaceBrush}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource SuccessTextBrush}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ResultHasWarnings}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}"/>
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Padding="6,0" Command="{Binding DismissResultCommand}" ToolTip="Dismiss" AutomationProperties.Name="Dismiss">
+                    <Path Style="{StaticResource IconStyle}" Data="{StaticResource CloseIcon}"/>
+                </Button>
+                <Button DockPanel.Dock="Right" Content="Open folder" Height="28" Margin="10,0,6,0" Command="{Binding OpenOutputFolderCommand}"/>
+                <TextBlock Text="{Binding ResultMessage}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Totals and export -->
+        <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,10,0,0" Padding="16,10,12,10">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel.Resources>
+                        <Style x:Key="Figure" TargetType="TextBlock"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                    </StackPanel.Resources>
+                    <StackPanel MinWidth="80" Margin="0,0,20,0">
+                        <TextBlock Text="{Binding SelectedFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="files selected" Style="{StaticResource Hint}"/>
+                    </StackPanel>
+                    <StackPanel MinWidth="80" Margin="0,0,20,0">
+                        <TextBlock Text="{Binding TotalCharacters, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="characters" Style="{StaticResource Hint}"/>
+                    </StackPanel>
+                    <StackPanel MinWidth="70" Margin="0,0,20,0">
+                        <TextBlock Text="{Binding EstimatedOutputFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="output files" Style="{StaticResource Hint}"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,16,0">
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite"/>
+                    <ProgressBar Margin="0,7,0,0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding IsScanning}"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="Progress"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0"
+                            Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <Button Content="Export" Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" MinWidth="120" Height="38"
+                            IsEnabled="{Binding CanExport}" ToolTip="Write the merged files (Ctrl+E)"/>
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
-    <Grid Grid.Row="1" Margin="0,6,0,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <TextBlock Text="Output file name" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4"/>
-     <TextBox Grid.Column="1" Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}"
-              ToolTip="Enter a file name without the .txt extension"/>
-    </Grid>
-    <TextBlock Grid.Row="2" Text="{Binding OutputNamePreview, StringFormat=Output preview: {0}}"
-               Foreground="#64748B" FontSize="11" Margin="4,2,4,0"/>
-   </Grid>
-  </Border>
-  <StackPanel Grid.Row="3" Margin="0,10,0,0">
-   <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"/>
-   <Grid Margin="0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-    <Button Grid.Column="1" Content="Cancel" Command="{Binding CancelCommand}" IsEnabled="{Binding IsBusy}"/>
-    <Button Grid.Column="2" Content="Export" Command="{Binding ExportCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" MinWidth="120"/>
-   </Grid>
-   <TextBlock Text="{Binding SummaryMessage}" TextWrapping="Wrap" Foreground="#166534" Margin="4"/>
-  </StackPanel>
- </Grid>
 </Window>

@@ -1,5 +1,6 @@
 using System.Windows;
 using CodeMergeTool.Services;
+using CodeMergeTool.Themes;
 using CodeMergeTool.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,5 +19,11 @@ public partial class App : Application
         services.AddSingleton<IExportService, ExportService>();
         services.AddTransient<MainViewModel>();
         Services = services.BuildServiceProvider();
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        ThemeManager.ApplySystemTheme();
+        base.OnStartup(e);
     }
 }
