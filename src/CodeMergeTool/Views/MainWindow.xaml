@@ -1,0 +1,91 @@
+<Window x:Class="CodeMergeTool.Views.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:models="clr-namespace:CodeMergeTool.Models"
+ Title="Code Merge Tool" Height="820" Width="1240" MinHeight="650" MinWidth="950"
+ Background="#F4F6FA" WindowStartupLocation="CenterScreen">
+ <Grid Margin="16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="White" CornerRadius="10" Padding="12" Grid.Row="0">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock Text="Working folder" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4"/>
+    <TextBox Grid.Column="1" Text="{Binding RootFolder, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"/>
+    <Button Grid.Column="2" Content="Browse folder" Command="{Binding BrowseRootCommand}"/>
+   </Grid>
+  </Border>
+  <Grid Grid.Row="1" Margin="0,10">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <GroupBox Header="Project files" Grid.Column="0" Background="White">
+    <DockPanel>
+     <TextBox DockPanel.Dock="Top" ToolTip="Filter folders and files" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+     <TreeView ItemsSource="{Binding Roots}" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+      <TreeView.ItemContainerStyle>
+       <Style TargetType="TreeViewItem">
+        <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+       </Style>
+      </TreeView.ItemContainerStyle>
+      <TreeView.Resources>
+       <HierarchicalDataTemplate DataType="{x:Type models:FileTreeNode}" ItemsSource="{Binding Children}">
+        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="True"
+                  Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+       </HierarchicalDataTemplate>
+      </TreeView.Resources>
+     </TreeView>
+    </DockPanel>
+   </GroupBox>
+   <StackPanel Grid.Column="1">
+    <GroupBox Header="Export preview" Background="White">
+     <StackPanel>
+      <TextBlock Text="Selected files" Foreground="#64748B"/>
+      <TextBlock Text="{Binding SelectedFiles}" FontSize="24" FontWeight="Bold" Margin="0,0,0,10"/>
+      <TextBlock Text="Total source characters" Foreground="#64748B"/>
+      <TextBlock Text="{Binding TotalCharacters, StringFormat={}{0:N0}}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+      <TextBlock Text="Estimated output files" Foreground="#64748B"/>
+      <TextBlock Text="{Binding EstimatedOutputFiles}" FontSize="20" FontWeight="SemiBold"/>
+     </StackPanel>
+    </GroupBox>
+    <GroupBox Header="Exclude extensions" Background="White">
+     <StackPanel>
+      <TextBox Text="{Binding ExcludeExtensions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" Height="55" TextWrapping="Wrap"
+               ToolTip="Semicolon-separated extensions, e.g. .dll;.exe;.pdb"/>
+      <TextBlock Text="Separate extensions with semicolons (;)" Foreground="#64748B" FontSize="11" Margin="2,3,2,0"/>
+     </StackPanel>
+    </GroupBox>
+    <GroupBox Header="Exclude folders" Background="White">
+     <StackPanel>
+      <TextBox Text="{Binding ExcludeFolders, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" Height="65" TextWrapping="Wrap"
+               ToolTip="Semicolon-separated folder names, e.g. bin;obj;.git;node_modules"/>
+      <TextBlock Text="Folder names only; matching is case-insensitive and applies at any depth." Foreground="#64748B" FontSize="11" TextWrapping="Wrap" Margin="2,3,2,0"/>
+     </StackPanel>
+    </GroupBox>
+    <GroupBox Header="Export mode" Background="White">
+     <StackPanel>
+      <RadioButton Content="Export to single file" IsChecked="{Binding IsMultipleFiles, Converter={StaticResource InverseBooleanConverter}}" Margin="4"/>
+      <RadioButton Content="Export to multiple files" IsChecked="{Binding IsMultipleFiles}" Margin="4"/>
+      <DockPanel Margin="4">
+       <TextBlock Text="Maximum characters per file" VerticalAlignment="Center"/>
+       <TextBox Width="110" Text="{Binding MaxCharactersPerFile, UpdateSourceTrigger=PropertyChanged}"/>
+      </DockPanel>
+      <TextBox Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Output file name (without extension)"/>
+     </StackPanel>
+    </GroupBox>
+   </StackPanel>
+  </Grid>
+  <Border Grid.Row="2" Background="White" CornerRadius="10" Padding="10">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock Text="Output folder" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    <TextBox Grid.Column="1" Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}"/>
+    <Button Grid.Column="2" Content="Browse" Command="{Binding BrowseOutputCommand}"/>
+   </Grid>
+  </Border>
+  <StackPanel Grid.Row="3" Margin="0,10,0,0">
+   <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"/>
+   <Grid Margin="0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    <Button Grid.Column="1" Content="Cancel" Command="{Binding CancelCommand}" IsEnabled="{Binding IsBusy}"/>
+    <Button Grid.Column="2" Content="Export" Command="{Binding ExportCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" MinWidth="120"/>
+   </Grid>
+   <TextBlock Text="{Binding SummaryMessage}" TextWrapping="Wrap" Foreground="#166534" Margin="4"/>
+  </StackPanel>
+ </Grid>
+</Window>
