@@ -451,16 +451,17 @@
         <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,10,0,0" Padding="16,10,12,10">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <!-- Only the totals that matter most for a chat, tokens and output files, change color. -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Binding.TargetUpdated="OnFigureChanged">
                     <StackPanel.Resources>
                         <Style x:Key="Figure" TargetType="TextBlock"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
                     </StackPanel.Resources>
                     <StackPanel MinWidth="80" Margin="0,0,20,0">
-                        <TextBlock Text="{Binding SelectedFiles, StringFormat={}{0:N0}, NotifyOnTargetUpdated=True}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding SelectedFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
                         <TextBlock Text="files selected" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="80" Margin="0,0,20,0">
-                        <TextBlock Text="{Binding TotalCharacters, StringFormat={}{0:N0}, NotifyOnTargetUpdated=True}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding TotalCharacters, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
                         <TextBlock Text="characters" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="80" Margin="0,0,20,0" ToolTip="A rough estimate. Every AI model counts tokens differently.">
@@ -468,7 +469,7 @@
                         <TextBlock Text="tokens" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="70" Margin="0,0,20,0" ToolTip="Size on disk of the ticked output files">
-                        <TextBlock Text="{Binding TotalSize, NotifyOnTargetUpdated=True}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding TotalSize}" Style="{StaticResource Figure}"/>
                         <TextBlock Text="total size" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="70" Margin="0,0,20,0">
