@@ -66,16 +66,27 @@
        <TextBlock Text="Maximum characters per file" VerticalAlignment="Center"/>
        <TextBox Width="110" Text="{Binding MaxCharactersPerFile, UpdateSourceTrigger=PropertyChanged}"/>
       </DockPanel>
-      <TextBox Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Output file name (without extension)"/>
      </StackPanel>
     </GroupBox>
    </StackPanel>
   </Grid>
   <Border Grid.Row="2" Background="White" CornerRadius="10" Padding="10">
-   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock Text="Output folder" VerticalAlignment="Center" FontWeight="SemiBold"/>
-    <TextBox Grid.Column="1" Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}"/>
-    <Button Grid.Column="2" Content="Browse" Command="{Binding BrowseOutputCommand}"/>
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Grid.Row="0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Text="Output folder" VerticalAlignment="Center" FontWeight="SemiBold"/>
+     <TextBox Grid.Column="1" Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}"/>
+     <Button Grid.Column="2" Content="Browse" Command="{Binding BrowseOutputCommand}"/>
+    </Grid>
+    <Grid Grid.Row="1" Margin="0,6,0,0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <TextBlock Text="Output file name" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4"/>
+     <TextBox Grid.Column="1" Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}"
+              ToolTip="Enter a file name without the .txt extension"/>
+    </Grid>
+    <TextBlock Grid.Row="2" Text="{Binding OutputNamePreview, StringFormat=Output preview: {0}}"
+               Foreground="#64748B" FontSize="11" Margin="4,2,4,0"/>
    </Grid>
   </Border>
   <StackPanel Grid.Row="3" Margin="0,10,0,0">

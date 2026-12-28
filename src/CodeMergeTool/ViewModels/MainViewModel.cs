@@ -25,6 +25,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string excludeFolders = "bin;obj;.git;.vs;.idea;node_modules;TestResults";
     [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string outputBaseName = "MergedCode";
+    [ObservableProperty] private string outputNamePreview = "MergedCode.txt";
     [ObservableProperty] private string statusMessage = "Choose a working folder to begin.";
     [ObservableProperty] private string summaryMessage = "";
     [ObservableProperty] private int maxCharactersPerFile = 20000;
@@ -110,8 +111,15 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void Cancel() => _operationCts?.Cancel();
 
-    partial void OnIsMultipleFilesChanged(bool value) => RefreshPreview();
+    partial void OnIsMultipleFilesChanged(bool value)
+    {
+        RefreshPreview();
+        RefreshOutputNamePreview();
+    }
+
     partial void OnMaxCharactersPerFileChanged(int value) => RefreshPreview();
+
+    partial void OnOutputBaseNameChanged(string value) => RefreshOutputNamePreview();
 
     private void SubscribeTree(FileTreeNode node)
     {
@@ -151,6 +159,17 @@ public partial class MainViewModel : ObservableObject
         SelectedFiles = selected.Count;
         TotalCharacters = selected.Sum(x => x.Length);
         EstimatedOutputFiles = IsMultipleFiles ? Math.Max(1, (int)Math.Ceiling(TotalCharacters / (double)Math.Max(1, MaxCharactersPerFile))) : (selected.Count > 0 ? 1 : 0);
+        RefreshOutputNamePreview();
+    }
+
+    private void RefreshOutputNamePreview()
+    {
+        var baseName = SanitizeFileName(OutputBaseName);
+        OutputNamePreview = IsMultipleFiles
+            ? EstimatedOutputFiles > 1
+                ? $"{baseName}_001.txt ... {baseName}_{EstimatedOutputFiles:000}.txt"
+                : $"{baseName}_001.txt"
+            : $"{baseName}.txt";
     }
 
     private static string SanitizeFileName(string name)
