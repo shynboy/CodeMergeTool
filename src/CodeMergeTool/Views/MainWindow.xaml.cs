@@ -118,7 +118,7 @@ public partial class MainWindow : Window
 
     private void OnFigureEnter(object sender, MouseEventArgs e) => OutlineSources((Panel)sender);
 
-    /// <summary>Spreads the color of a total from the total to the areas that change it. The settings among them shake once when it arrives.</summary>
+    /// <summary>Spreads the color of a total from the total to the areas that change it. Each one shakes once when it arrives.</summary>
     private void OutlineSources(Panel figure)
     {
         if (!_figureColors.TryGetValue(figure.Children.OfType<TextBlock>().First(), out var number)) return;
@@ -141,8 +141,7 @@ public partial class MainWindow : Window
             var spread = new DoubleAnimation(0, reach, WaveTime);
             wave.BeginAnimation(RadialGradientBrush.RadiusXProperty, spread);
             wave.BeginAnimation(RadialGradientBrush.RadiusYProperty, spread);
-            // The file lists only get the outline: they are large, and someone may be reading them.
-            if (area != ImportOutline && area != OutputOutline) Shake(area, WaveTime * (Distance(center, area, farthest: false) / reach));
+            Shake(area, WaveTime * (Distance(center, area, farthest: false) / reach));
         }
     }
 

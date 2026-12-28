@@ -17,7 +17,8 @@
                 <Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Setter.Value>
             </Setter>
         </Style>
-        <!-- Drawn over an area, or around it with room already kept, so that nothing moves when it gets a color. -->
+        <!-- Drawn over an area, or around it with room already kept, so that nothing moves when it gets a color.
+             A panel under an outline takes over its transform, so both shake as one. -->
         <Style x:Key="Outline" TargetType="Border">
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -80,7 +81,7 @@
             <!-- Files -->
             <Grid>
                 <Grid.RowDefinitions><RowDefinition x:Name="ImportRow" MinHeight="200"/><RowDefinition Height="36"/><RowDefinition x:Name="OutputRow" MinHeight="96"/></Grid.RowDefinitions>
-                <Border Style="{StaticResource Panel}">
+                <Border Style="{StaticResource Panel}" RenderTransform="{Binding RenderTransform, ElementName=ImportOutline}">
                     <Grid>
                         <DockPanel Visibility="{Binding HasProject, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBlock DockPanel.Dock="Top" Text="Import files" Style="{StaticResource PanelTitle}" Margin="12,10,12,0"/>
@@ -276,7 +277,7 @@
                 </Button>
 
                 <!-- Output files -->
-                <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="12,10">
+                <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="12,10" RenderTransform="{Binding RenderTransform, ElementName=OutputOutline}">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top">
                             <TextBlock Text="Output files" Style="{StaticResource PanelTitle}" VerticalAlignment="Center"/>
