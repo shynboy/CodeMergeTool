@@ -108,6 +108,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string previewDetails = "";
     // The output files that take the source file in the preview; empty while an output file is shown.
     [ObservableProperty] private string previewDestination = "";
+    // The code within the content. Set it first: the content brings the colors along.
+    [ObservableProperty] private IReadOnlyList<CodeSpan> previewSpans = [];
     [ObservableProperty] private string previewContent = "";
     [ObservableProperty] private string previewNotice = "";
 
@@ -458,6 +460,7 @@ public partial class MainViewModel : ObservableObject
             _previewedPart = file.Part;
             HighlightOutputFiles();
             PreviewDetails = $"Preview of output file {index + 1:N0} of {parts.Count:N0}, {part.Length:N0} characters";
+            PreviewSpans = CodeSpans(merged.Marks[index], Math.Min(part.Length, MaxContentPreviewCharacters));
             PreviewContent = part.Length > MaxContentPreviewCharacters ? part[..MaxContentPreviewCharacters] : part;
             PreviewNotice = (part.Length > MaxContentPreviewCharacters
                 ? $"Showing the first {MaxContentPreviewCharacters:N0} characters. The exported file is complete. " : "")
@@ -486,6 +489,11 @@ public partial class MainViewModel : ObservableObject
             : $"Divided over {OutputName(first)} to {OutputName(last)}.";
         if (OutputFiles.FirstOrDefault(x => x.IsHighlighted) is { } shown) OutputRevealRequested?.Invoke(shown);
     }
+
+    private static List<CodeSpan> CodeSpans(IReadOnlyList<PartMark> marks, int length) => marks
+        .Zip(marks.Skip(1).Select(x => x.Start).Append(length), (mark, end) => (mark, end))
+        .Where(x => x.mark.IsCode && x.mark.Start < length)
+        .Select(x => new CodeSpan((int)x.mark.Start, (int)Math.Min(x.end, length), Path.GetFileName(x.mark.Path!))).ToList();
 
     private void MarkFilesInPreview(IReadOnlyList<PartMark> marks)
     {
@@ -674,6 +682,7 @@ public partial class MainViewModel : ObservableObject
         {
             var (text, truncated) = await Task.Run(() => ReadStartAsync(node.FullPath, cts.Token), cts.Token);
             if (_contentCts != cts) return;
+            PreviewSpans = [new CodeSpan(0, text.Length, node.Name)];
             PreviewContent = text;
             PreviewNotice = truncated ? $"Showing the first {MaxContentPreviewCharacters:N0} characters."
                 : text.Length == 0 ? "This file is empty." : "";

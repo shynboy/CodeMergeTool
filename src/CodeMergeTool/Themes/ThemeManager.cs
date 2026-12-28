@@ -12,6 +12,8 @@ public static class ThemeManager
 
     public static bool IsDark { get; private set; }
 
+    public static event Action? Changed;
+
     public static bool SystemUsesDark()
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -26,6 +28,7 @@ public static class ThemeManager
             Source = new Uri($"/CodeMergeTool;component/Themes/{(dark ? "Dark" : "Light")}.xaml", UriKind.Relative)
         };
         foreach (Window window in Application.Current.Windows) ApplyTitleBar(window);
+        Changed?.Invoke();
     }
 
     public static void ApplyTitleBar(Window window)

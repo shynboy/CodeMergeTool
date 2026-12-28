@@ -34,6 +34,7 @@ public sealed class PartWriter(PartPlanner planner, Func<int, TextWriter> openPa
         _path = path;
         Mark(path);
         await WriteRawAsync(block.Open.AsMemory());
+        MarkFile(isCode: true);
         _room = planner.Room(block, _contentLeft);
         _partIsFull = false;
     }
@@ -41,17 +42,24 @@ public sealed class PartWriter(PartPlanner planner, Func<int, TextWriter> openPa
     /// <summary>Notes that the text written next is about this file or folder.</summary>
     public void Mark(string? path) => _marks.Add(new PartMark(planner.Part, _position, path, IsContent: _path is not null));
 
+    private void MarkFile(bool isCode)
+    {
+        if (_path is not null) _marks.Add(new PartMark(planner.Part, _position, _path, IsContent: true, isCode));
+    }
+
     public async Task WriteAsync(ReadOnlyMemory<char> content)
     {
         while (!content.IsEmpty)
         {
             if (_partIsFull)
             {
+                MarkFile(isCode: false);
                 await WriteRawAsync(_block!.Close.AsMemory());
                 await ClosePartAsync();
                 planner.NextPart(_block);
                 Mark(_path);
                 await WriteRawAsync(_block.ContinuedOpen.AsMemory());
+                MarkFile(isCode: true);
                 _room = planner.Room(_block, _contentLeft);
                 _partIsFull = false;
             }
@@ -68,7 +76,7 @@ public sealed class PartWriter(PartPlanner planner, Func<int, TextWriter> openPa
 
     public async Task EndAsync()
     {
-        if (_path is null) Mark(null);
+        if (_path is null) Mark(null); else MarkFile(isCode: false);
         await WriteRawAsync(_block!.Close.AsMemory());
         _block = null;
     }

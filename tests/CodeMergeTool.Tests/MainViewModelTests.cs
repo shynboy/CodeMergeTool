@@ -355,6 +355,8 @@ public sealed class MainViewModelTests : IDisposable
             await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[part]);
             Assert.Equal([part + 1], HighlightedParts());
             var text = _viewModel.PreviewContent;
+            Assert.All(_viewModel.PreviewSpans, x => Assert.Matches("^(x+|y+|z+)$", text[x.Start..x.End]));
+            Assert.NotEmpty(_viewModel.PreviewSpans);
             foreach (var (content, name) in new[] { ("xxx", "a.cs"), ("yyy", "b.cs"), ("zzz", "c.md") })
             {
                 Assert.Equal(text.Contains(content), Node(name).IsInPreview);

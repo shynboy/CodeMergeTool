@@ -21,7 +21,8 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 4. Untick the output files you do not need. All are ticked at first, and again when the files in them change.
 5. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. The arrow between the two lists also exports. When the output is split, each press of **Copy** takes the next ticked part.
 
-- Drag the handle beside the arrow to share the height between the two lists; double-click it for the usual 7 to 3. The size is kept for the next start.
+- The preview colors code the way VS Code does, for source files and for the code inside output files. Copied and exported text stays plain.
+- Drag a handle beside the arrow to share the height between the two lists; double-click it for the usual 7 to 3. The size is kept for the next start.
 - Output is plain text (.txt) or Markdown (.md), starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.
 - A folder inside another chosen folder is not added separately, so no file is merged twice.
 - Files ignored by Git are left out unless you clear that box. Nested `.gitignore` files count, as do those above the folder in the same repository. `.git/info/exclude` and global ignore files are not read.
