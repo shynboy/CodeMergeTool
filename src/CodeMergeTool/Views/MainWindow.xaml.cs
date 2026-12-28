@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         {
             // Another selection or another setting gives these buttons something new to do.
             if (e.PropertyName is nameof(MainViewModel.OutputFiles) or nameof(MainViewModel.TotalCharacters))
-                foreach (var button in new[] { ArrowButton, CopyButton, ExportButton }) Sleepy.Wake(button);
+                foreach (var button in new[] { CopyButton, ExportButton }) Sleepy.Wake(button);
         };
         _viewModel.RevealRequested += ScrollTreeTo;
         _viewModel.OutputRevealRequested += ScrollOutputListTo;

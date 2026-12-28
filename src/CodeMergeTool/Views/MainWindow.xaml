@@ -285,9 +285,20 @@
                     </GridSplitter.Template>
                 </GridSplitter>
                 <!-- The files above become the files below. -->
-                <Button Grid.Row="1" Style="{StaticResource RoundButton}" x:Name="ArrowButton" controls:Sleepy.DrowsyAfter="33" controls:Sleepy.AsleepAfter="65" HorizontalAlignment="Center" VerticalAlignment="Center" Command="{Binding ExportCommand}"
+                <Button Grid.Row="1" Style="{StaticResource RoundButton}" HorizontalAlignment="Center" VerticalAlignment="Center" Command="{Binding ExportCommand}"
                         IsEnabled="{Binding CanExport}" ToolTip="Export: write the merged files (Ctrl+E)" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Export the selected files">
-                    <Path Style="{StaticResource IconStyle}" Data="{StaticResource DownIcon}" StrokeThickness="1.8"/>
+                    <Grid>
+                        <Path Data="{StaticResource DownIcon}" StrokeThickness="1.8">
+                            <Path.Style>
+                                <Style TargetType="Path" BasedOn="{StaticResource IconStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsWatching, ElementName=Eyes}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                        <controls:WatchingEyes x:Name="Eyes" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
                 </Button>
 
                 <!-- Output files -->
