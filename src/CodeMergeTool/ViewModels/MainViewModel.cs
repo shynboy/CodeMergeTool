@@ -12,12 +12,14 @@ namespace CodeMergeTool.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
+    private const int MaxPreviewItems = 100;
     private readonly IDirectoryScannerService _scanner;
     private readonly IExportService _exporter;
     private readonly ILogger<MainViewModel> _logger;
     private CancellationTokenSource? _operationCts;
 
     public ObservableCollection<FileTreeNode> Roots { get; } = [];
+    public ObservableCollection<string> OutputFilePreviews { get; } = [];
 
     [ObservableProperty] private string rootFolder = "";
     [ObservableProperty] private string outputFolder = "";
@@ -26,6 +28,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string outputBaseName = "MergedCode";
     [ObservableProperty] private string outputNamePreview = "MergedCode.txt";
+    [ObservableProperty] private string outputPreviewSummary = "No output files to preview.";
     [ObservableProperty] private string statusMessage = "Choose a working folder to begin.";
     [ObservableProperty] private string summaryMessage = "";
     [ObservableProperty] private int maxCharactersPerFile = 20000;
@@ -158,7 +161,12 @@ public partial class MainViewModel : ObservableObject
         var selected = Roots.SelectMany(x => x.DescendantFiles()).Where(x => x.IsChecked == true).ToList();
         SelectedFiles = selected.Count;
         TotalCharacters = selected.Sum(x => x.Length);
-        EstimatedOutputFiles = IsMultipleFiles ? Math.Max(1, (int)Math.Ceiling(TotalCharacters / (double)Math.Max(1, MaxCharactersPerFile))) : (selected.Count > 0 ? 1 : 0);
+        EstimatedOutputFiles = selected.Count == 0
+            ? 0
+            : IsMultipleFiles
+                ? Math.Max(1, (int)Math.Ceiling(TotalCharacters / (double)Math.Max(1, MaxCharactersPerFile)))
+                : 1;
+
         RefreshOutputNamePreview();
     }
 
@@ -170,6 +178,32 @@ public partial class MainViewModel : ObservableObject
                 ? $"{baseName}_001.txt ... {baseName}_{EstimatedOutputFiles:000}.txt"
                 : $"{baseName}_001.txt"
             : $"{baseName}.txt";
+
+        RefreshOutputFilesList(baseName);
+    }
+
+    private void RefreshOutputFilesList(string baseName)
+    {
+        OutputFilePreviews.Clear();
+
+        if (EstimatedOutputFiles == 0)
+        {
+            OutputPreviewSummary = "Select files to see the output file list.";
+            return;
+        }
+
+        var visibleCount = Math.Min(EstimatedOutputFiles, MaxPreviewItems);
+        for (var index = 1; index <= visibleCount; index++)
+        {
+            var fileName = IsMultipleFiles
+                ? $"{baseName}_{index:000}.txt"
+                : $"{baseName}.txt";
+            OutputFilePreviews.Add(fileName);
+        }
+
+        OutputPreviewSummary = EstimatedOutputFiles > MaxPreviewItems
+            ? $"Showing the first {MaxPreviewItems} of {EstimatedOutputFiles:N0} estimated output files."
+            : $"{EstimatedOutputFiles:N0} estimated output file(s).";
     }
 
     private static string SanitizeFileName(string name)
