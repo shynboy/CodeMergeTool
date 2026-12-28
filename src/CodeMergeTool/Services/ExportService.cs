@@ -8,7 +8,6 @@ namespace CodeMergeTool.Services;
 public sealed class ExportService(ILogger<ExportService> logger) : IExportService
 {
     private const int BufferSize = 64 * 1024;
-    private const string Separator = "\n==================================================\n";
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
     public async Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings,
@@ -16,126 +15,87 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
     {
         Directory.CreateDirectory(settings.OutputFolder);
         var output = new List<string>();
-        var warnings = new List<string>();
-        var skipped = 0;
-        long written = 0;
-        int exported = 0;
-        var total = Math.Max(1, files.Count);
-        var writer = new ChunkWriter(settings, output, cancellationToken);
-
-        try
+        var (exported, characters, warnings) = await MergeAsync(files, settings, part =>
         {
-            for (var index = 0; index < files.Count; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var file = files[index];
-                try
-                {
-                    progress.Report(new ExportProgress($"Reading {file.Name}...", index * 100d / total));
-                    await writer.WriteAsync($"\n==================================================\nFILE: {file.FullPath}\n==================================================\n");
-                    await using var stream = new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                        BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                    using var reader = new StreamReader(stream, Encoding.UTF8, true, BufferSize, leaveOpen: false);
-                    var buffer = new char[BufferSize];
-                    int read;
-                    while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
-                        await writer.WriteAsync(buffer.AsMemory(0, read));
-                    await writer.WriteAsync("\n==================================================\nEND FILE\n==================================================\n");
-                    exported++;
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
-                {
-                    skipped++;
-                    var warning = $"{file.FullPath}: {ex.Message}";
-                    warnings.Add(warning);
-                    logger.LogWarning(ex, "Skipped file {Path}", file.FullPath);
-                }
-                progress.Report(new ExportProgress($"Processed {index + 1} of {total} files...", (index + 1) * 100d / total));
-            }
-            await writer.CompleteAsync();
-            written = writer.CharactersWritten;
-            progress.Report(new ExportProgress("Export completed.", 100));
-            return new ExportResult(output, exported, skipped, written, warnings);
-        }
-        catch
-        {
-            writer.Dispose();
-            throw;
-        }
+            var path = Path.Combine(settings.OutputFolder, OutputNaming.FileName(settings.OutputBaseName, settings.Mode, settings.Format, part));
+            var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
+                BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            output.Add(path);
+            return new StreamWriter(stream, Utf8);
+        }, progress, cancellationToken);
+        progress.Report(new ExportProgress("Export completed.", 100));
+        return new ExportResult(output, exported, warnings.Count, characters, warnings);
     }
 
-    private sealed class ChunkWriter : IDisposable
+    public async Task<MergedText> BuildAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings,
+        IProgress<ExportProgress> progress, CancellationToken cancellationToken)
     {
-        private readonly ExportSettings _settings;
-        private readonly List<string> _paths;
-        private readonly CancellationToken _token;
-        private StreamWriter? _writer;
-        private int _part = 1;
-        private int _currentChars;
-        private bool _completed;
-        public List<string> OutputFiles { get; } = [];
-        public long CharactersWritten { get; private set; }
-
-        public ChunkWriter(ExportSettings settings, List<string> paths, CancellationToken token)
-        { _settings = settings; _paths = paths; _token = token; }
-
-        public async Task WriteAsync(string value) => await WriteAsync(value.AsMemory());
-
-        public async Task WriteAsync(ReadOnlyMemory<char> value)
+        var parts = new List<StringWriter>();
+        var (_, _, warnings) = await MergeAsync(files, settings, _ =>
         {
-            var offset = 0;
-            while (offset < value.Length)
+            var writer = new StringWriter();
+            parts.Add(writer);
+            return writer;
+        }, progress, cancellationToken);
+        return new MergedText(parts.Select(x => x.ToString()).ToList(), warnings);
+    }
+
+    private async Task<(int Exported, long Characters, List<string> Warnings)> MergeAsync(IReadOnlyList<FileTreeNode> files,
+        ExportSettings settings, Func<int, TextWriter> openPart, IProgress<ExportProgress> progress, CancellationToken token)
+    {
+        var warnings = new List<string>();
+        var exported = 0;
+        var tree = settings.IncludeStructure ? MergeFormat.DrawTree(files, settings.Sources) : "";
+        var planner = new PartPlanner(settings, MergeFormat.UndividedLength(files, settings, tree.Length));
+        await using var writer = new PartWriter(planner, openPart, token);
+
+        if (settings.IncludeStructure)
+        {
+            await writer.BeginAsync(MergeFormat.Structure(settings), tree.Length);
+            await writer.WriteAsync(tree.AsMemory());
+            await writer.EndAsync();
+        }
+
+        var buffer = new char[BufferSize];
+        for (var index = 0; index < files.Count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var file = files[index];
+            progress.Report(new ExportProgress($"Reading {file.Name}...", index * 100d / files.Count));
+
+            // Only reading may fail for one file; a failed write ends the whole merge.
+            StreamReader reader;
+            int read;
+            try
             {
-                _token.ThrowIfCancellationRequested();
-                EnsureWriter();
-                var remaining = _settings.Mode == ExportMode.SingleFile
-                    ? value.Length - offset
-                    : Math.Min(value.Length - offset, _settings.MaxCharactersPerFile - _currentChars);
-                if (remaining <= 0) { await ClosePartAsync(); continue; }
-                await _writer!.WriteAsync(value.Slice(offset, remaining), _token);
-                offset += remaining;
-                _currentChars += remaining;
-                CharactersWritten += remaining;
-                if (_settings.Mode == ExportMode.MultipleFiles && _currentChars >= _settings.MaxCharactersPerFile)
-                    await ClosePartAsync();
+                reader = new StreamReader(new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                    BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan), Encoding.UTF8, true, BufferSize);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); continue; }
+
+            using (reader)
+            {
+                try { read = await reader.ReadAsync(buffer.AsMemory(), token); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); continue; }
+
+                await writer.BeginAsync(MergeFormat.File(file, settings), file.CharacterCount);
+                var complete = true;
+                while (read > 0)
+                {
+                    await writer.WriteAsync(buffer.AsMemory(0, read));
+                    try { read = await reader.ReadAsync(buffer.AsMemory(), token); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); complete = false; break; }
+                }
+                await writer.EndAsync();
+                if (complete) exported++;
             }
         }
+        return (exported, writer.CharactersWritten, warnings);
 
-        private void EnsureWriter()
+        void Skip(FileTreeNode file, Exception ex)
         {
-            if (_writer is not null) return;
-            var name = _settings.Mode == ExportMode.SingleFile
-                ? $"{_settings.OutputBaseName}.txt"
-                : $"{_settings.OutputBaseName}_{_part:000}.txt";
-            var path = Path.Combine(_settings.OutputFolder, name);
-            _writer = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
-                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan), Utf8);
-            OutputFiles.Add(path);
-            _paths.Add(path);
-            _currentChars = 0;
-        }
-
-        private async Task ClosePartAsync()
-        {
-            if (_writer is null) return;
-            await _writer.FlushAsync(_token);
-            await _writer.DisposeAsync();
-            _writer = null;
-            _part++;
-        }
-
-        public async Task CompleteAsync()
-        {
-            if (_completed) return;
-            await ClosePartAsync();
-            _completed = true;
-        }
-
-        public void Dispose()
-        {
-            _writer?.Dispose();
-            _writer = null;
+            warnings.Add($"{file.FullPath}: {ex.Message}");
+            logger.LogWarning(ex, "Skipped file {Path}", file.FullPath);
         }
     }
 }
