@@ -124,7 +124,7 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task NewestScanWinsWhenExclusionsChangeQuickly()
+    public void NewestScanWinsWhenExclusionsChangeQuickly() => OneThread.Run(async () =>
     {
         Write("a.cs", "a"); Write("b.md", "b"); Write("docs/c.cs", "c");
         await _viewModel.OpenFoldersAsync(_root);
@@ -135,7 +135,7 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.False(_viewModel.IsBusy);
         Assert.Equal(["a.cs"], Names());
-    }
+    });
 
     [Fact]
     public async Task PreviewShowsTextAndExplainsBinaryFiles()

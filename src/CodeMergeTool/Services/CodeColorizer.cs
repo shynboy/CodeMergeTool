@@ -17,7 +17,8 @@ public static class CodeColorizer
 {
     /// <summary>Longer lines are mostly generated code. They stay plain, because coloring and drawing them is slow.</summary>
     private const int MaxLineLength = 5000;
-    private static readonly TimeSpan MaxLineTime = TimeSpan.FromMilliseconds(200);
+    /// <summary>Generous, because the first line of a language also waits for its grammar to compile.</summary>
+    private static readonly TimeSpan MaxLineTime = TimeSpan.FromSeconds(5);
 
     /// <summary>Extensions that the grammars do not list, with one that stands for a close language.</summary>
     private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)

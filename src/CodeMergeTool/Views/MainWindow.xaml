@@ -31,7 +31,7 @@
         <KeyBinding Key="C" Modifiers="Control+Shift" Command="{Binding CopyCommand}"/>
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportCommand}"/>
     </Window.InputBindings>
-    <Grid Margin="12">
+    <Grid Margin="12" SizeChanged="OnContentSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>

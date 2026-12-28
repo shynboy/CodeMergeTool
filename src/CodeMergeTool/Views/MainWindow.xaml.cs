@@ -14,9 +14,11 @@ namespace CodeMergeTool.Views;
 
 public partial class MainWindow : Window
 {
+    private const double ColumnGap = 10;
     private readonly MainViewModel _viewModel;
     private readonly SettingsStore _settings = App.Services.GetRequiredService<SettingsStore>();
     private readonly Dictionary<TextBlock, int> _figureColors = [];
+    private double _settingsWidth = 300;
 
     public MainWindow()
     {
@@ -75,9 +77,20 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnFilesBorderDrag(object sender, DragDeltaEventArgs e) => Columns = Columns.MoveFilesBorder(e.HorizontalChange);
+    private void OnFilesBorderDrag(object sender, DragDeltaEventArgs e) => Columns = Columns.MoveFilesBorder(e.HorizontalChange, _settingsWidth);
 
-    private void OnPreviewBorderDrag(object sender, DragDeltaEventArgs e) => Columns = Columns.MovePreviewBorder(e.HorizontalChange);
+    private void OnPreviewBorderDrag(object sender, DragDeltaEventArgs e)
+    {
+        Columns = Columns.MovePreviewBorder(e.HorizontalChange);
+        _settingsWidth = SettingsColumn.Width.Value;
+    }
+
+    // The settings keep the chosen width, unless the window is too narrow for it.
+    // This listens to the outer grid, because the grid of the columns itself reports a larger width once they overflow.
+    private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) SettingsColumn.Width = new GridLength(ColumnWidths.FitSettings(_settingsWidth, e.NewSize.Width - 2 * ColumnGap));
+    }
 
     /// <summary>Gives a total that changed a random color that neither it nor another total has now.</summary>
     private void OnFigureChanged(object? sender, DataTransferEventArgs e)
