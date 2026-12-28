@@ -60,7 +60,7 @@
 
             <!-- Files -->
             <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="7*"/><RowDefinition Height="30"/><RowDefinition Height="3*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="7*"/><RowDefinition Height="36"/><RowDefinition Height="3*"/></Grid.RowDefinitions>
                 <Border Style="{StaticResource Panel}">
                     <Grid>
                         <DockPanel Visibility="{Binding HasProject, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -224,10 +224,10 @@
                 </Border>
 
                 <!-- The files above become the files below. -->
-                <Border Grid.Row="1" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        ToolTip="The selected files are merged into the output files">
-                    <Path Style="{StaticResource IconStyle}" Data="{StaticResource DownIcon}" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.8" HorizontalAlignment="Center"/>
-                </Border>
+                <Button Grid.Row="1" Style="{StaticResource RoundButton}" HorizontalAlignment="Center" VerticalAlignment="Center" Command="{Binding ExportCommand}"
+                        IsEnabled="{Binding CanExport}" ToolTip="Export: write the merged files (Ctrl+E)" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Export the selected files">
+                    <Path Style="{StaticResource IconStyle}" Data="{StaticResource DownIcon}" StrokeThickness="1.8"/>
+                </Button>
 
                 <!-- Output files -->
                 <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="12,10">
