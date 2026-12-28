@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -61,6 +62,22 @@ public partial class MainWindow : Window
     }
 
     private void OnResetFileRows(object sender, MouseButtonEventArgs e) => ShareFileRows(AppSettings.DefaultImportFilesShare);
+
+    private ColumnWidths Columns
+    {
+        get => new(FilesColumn.ActualWidth, SettingsColumn.ActualWidth, PreviewColumn.ActualWidth);
+        set
+        {
+            // Star widths, so that these two also share any change in the size of the window.
+            FilesColumn.Width = new GridLength(value.Files, GridUnitType.Star);
+            SettingsColumn.Width = new GridLength(value.Settings);
+            PreviewColumn.Width = new GridLength(value.Preview, GridUnitType.Star);
+        }
+    }
+
+    private void OnFilesBorderDrag(object sender, DragDeltaEventArgs e) => Columns = Columns.MoveFilesBorder(e.HorizontalChange);
+
+    private void OnPreviewBorderDrag(object sender, DragDeltaEventArgs e) => Columns = Columns.MovePreviewBorder(e.HorizontalChange);
 
     /// <summary>Gives a total that changed a random color that neither it nor another total has now.</summary>
     private void OnFigureChanged(object? sender, DataTransferEventArgs e)

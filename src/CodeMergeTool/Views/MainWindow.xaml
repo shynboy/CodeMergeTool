@@ -3,12 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:CodeMergeTool.Controls"
         xmlns:models="clr-namespace:CodeMergeTool.Models"
+        xmlns:services="clr-namespace:CodeMergeTool.Services"
         Title="Code Merge Tool" Height="820" Width="1240" MinHeight="640" MinWidth="960"
         FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextBrush}"
         Background="{DynamicResource WindowBrush}" WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" AllowDrop="True"
         PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop">
     <Window.Resources>
+        <Style x:Key="ColumnBorder" TargetType="Thumb">
+            <Setter Property="Cursor" Value="SizeWE"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="RecentFolder">
             <Button Style="{StaticResource QuietButton}" Height="30" HorizontalContentAlignment="Left" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Label}"
                     Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
@@ -52,11 +60,11 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="5*" MinWidth="330"/>
+                <ColumnDefinition x:Name="FilesColumn" Width="5*" MinWidth="{x:Static services:ColumnWidths.MinFiles}"/>
                 <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="300" MinWidth="260"/>
+                <ColumnDefinition x:Name="SettingsColumn" Width="300" MinWidth="{x:Static services:ColumnWidths.MinSettings}"/>
                 <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="6*" MinWidth="240"/>
+                <ColumnDefinition x:Name="PreviewColumn" Width="6*" MinWidth="{x:Static services:ColumnWidths.MinPreview}"/>
             </Grid.ColumnDefinitions>
 
             <!-- Files -->
@@ -323,7 +331,7 @@
                     </DockPanel>
                 </Border>
             </Grid>
-            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+            <Thumb Grid.Column="1" Style="{StaticResource ColumnBorder}" DragDelta="OnFilesBorderDrag"/>
 
             <!-- Settings -->
             <Border Grid.Column="2" Style="{StaticResource Panel}">
@@ -375,7 +383,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </Border>
-            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+            <Thumb Grid.Column="3" Style="{StaticResource ColumnBorder}" DragDelta="OnPreviewBorderDrag"/>
 
             <!-- File content -->
             <Border Grid.Column="4" Style="{StaticResource Panel}">
