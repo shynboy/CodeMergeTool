@@ -121,9 +121,7 @@ public static class MergeFormat
         if (settings.IncludeStructure) Add(Structure(settings), tree);
         foreach (var file in files) Add(File(file, settings), file.CharacterCount);
 
-        // Rough averages: tokenizers differ, code runs at 3 to 4 characters a token and accented text is denser.
-        var nonAscii = files.Sum(x => x.NonAsciiCount);
-        return new MergeEstimate(total, (long)Math.Ceiling((total - nonAscii) / 3.5 + nonAscii / 1.5), planner.Part);
+        return new MergeEstimate(total, TokenEstimate.From(total, files.Sum(x => x.NonAsciiCount)), planner.Part);
     }
 
     /// <summary>Characters in the output if it were one part.</summary>

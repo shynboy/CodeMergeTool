@@ -111,6 +111,8 @@
                                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource ExpandIcon}"/>
                             </Button>
                         </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="Tokens (estimate)" HorizontalAlignment="Right" Margin="0,0,22,2"
+                                   ToolTip="A rough estimate. A folder shows the total of all text files inside, selected or not."/>
                         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8,5">
                             <DockPanel LastChildFill="False">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" AutomationProperties.Name="Add folder" Command="{Binding AddFolderCommand}"
@@ -152,10 +154,10 @@
                                 </TreeView.ItemContainerStyle>
                                 <TreeView.ItemTemplate>
                                     <HierarchicalDataTemplate DataType="{x:Type models:FileTreeNode}" ItemsSource="{Binding Children}">
-                                        <Grid Background="Transparent" ToolTip="{Binding FullPath}">
+                                        <Grid Background="Transparent" ToolTip="{Binding Details}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanSelect, Mode=OneWay}" Focusable="False"
                                                       VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"/>
@@ -164,9 +166,9 @@
                                             <TextBlock x:Name="Label" Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             <TextBlock x:Name="BadgeText" Grid.Column="3" Text="{Binding Badge}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextMutedBrush}"/>
-                                            <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="12" MinWidth="58" TextAlignment="Right" Margin="6,0,6,0"
+                                            <TextBlock Grid.Column="4" Text="{Binding TokenText, Mode=OneWay}" FontSize="12" MinWidth="42" TextAlignment="Right" Margin="6,0,6,0"
                                                        VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
-                                            <Button Grid.Column="4" Style="{StaticResource QuietButton}" Height="24" Padding="4,0" Focusable="False" HorizontalAlignment="Right"
+                                            <Button Grid.Column="5" Style="{StaticResource QuietButton}" Height="24" Padding="4,0" Focusable="False" HorizontalAlignment="Right"
                                                     Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                     Command="{Binding DataContext.RemoveFolderCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"
                                                     ToolTip="Take this folder out of the project" AutomationProperties.Name="Take this folder out of the project">

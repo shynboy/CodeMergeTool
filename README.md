@@ -24,6 +24,7 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 - A folder inside another chosen folder is not added separately, so no file is merged twice.
 - Files ignored by Git are left out unless you clear that box. Nested `.gitignore` files count, as do those above the folder in the same repository. `.git/info/exclude` and global ignore files are not read.
 - Each project's settings and selection are remembered for the last eight projects, in `%AppData%\CodeMergeTool\settings.json`. File contents are never stored there.
+- The tree shows estimated tokens for each file, and for each folder the total of its text files, selected or not.
 - Token counts are estimated from the number of characters. Every AI model counts differently.
 
 - Files that usually hold secrets, such as `.env` and private keys, start unselected. **Select all** skips them, so select them one by one if you need them.
