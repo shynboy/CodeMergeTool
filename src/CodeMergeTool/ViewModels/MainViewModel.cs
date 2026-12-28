@@ -653,7 +653,7 @@ public partial class MainViewModel : ObservableObject
         {
             ClearPreviewMarks();
             PreviewContent = PreviewDetails = "";
-            PreviewNotice = "The selection or options changed. Click a name under Files to write to preview again.";
+            PreviewNotice = "The selection or options changed. Click a name under Output files to preview again.";
         }
         RefreshCopyLabel();
         RefreshOutputFilesList();
@@ -669,8 +669,8 @@ public partial class MainViewModel : ObservableObject
         OutputPreviewSummary = EstimatedOutputFiles == 0
             ? "Select files to see what will be written."
             : EstimatedOutputFiles > MaxPreviewItems
-                ? $"First {MaxPreviewItems} of {EstimatedOutputFiles:N0} files. Click a name to preview it. Existing files with these names are replaced."
-                : "Click a name to preview it. Existing files with these names are replaced.";
+                ? $"First {MaxPreviewItems} of {EstimatedOutputFiles:N0} files. Click one to preview it. Export replaces existing files."
+                : "Click one to preview it. Export replaces existing files.";
     }
 
     private static string SanitizeFileName(string name)

@@ -119,7 +119,4 @@ public partial class MainWindow : Window
         node.IsChecked = node.IsChecked == false;
         e.Handled = true;
     }
-
-    // The list of output files grows with its content, but always leaves most of the column to the settings.
-    private void OnSettingsColumnSizeChanged(object sender, SizeChangedEventArgs e) => OutputFilesPanel.MaxHeight = e.NewSize.Height * 0.42;
 }
