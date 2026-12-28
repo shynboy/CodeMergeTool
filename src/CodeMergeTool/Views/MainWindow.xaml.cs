@@ -16,6 +16,10 @@ namespace CodeMergeTool.Views;
 public partial class MainWindow : Window
 {
     private const double ColumnGap = 10;
+    /// <summary>Where the color of a spreading outline starts to fade, as a share of its radius.</summary>
+    private const double WaveEdge = 0.7;
+    private static readonly TimeSpan WaveTime = TimeSpan.FromMilliseconds(900);
+    private static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(250);
     private readonly MainViewModel _viewModel;
     private readonly SettingsStore _settings = App.Services.GetRequiredService<SettingsStore>();
     private readonly Dictionary<TextBlock, int> _figureColors = [];
@@ -112,30 +116,58 @@ public partial class MainWindow : Window
         ? [ImportOutline, OutputOutline, FormatOutline, LeaveOutOutline]
         : [OutputOutline, SizeOutline];
 
+    private void OnFigureEnter(object sender, MouseEventArgs e) => OutlineSources((Panel)sender);
+
+    /// <summary>Spreads the color of a total from the total to the areas that change it. The settings among them shake once when it arrives.</summary>
     private void OutlineSources(Panel figure)
     {
-        if (!_figureColors.TryGetValue(figure.Children.OfType<TextBlock>().First(), out var color)) return;
-        foreach (var area in SourcesOf(figure)) area.SetResourceReference(Border.BorderBrushProperty, $"FigureBrush{color}");
-    }
+        if (!_figureColors.TryGetValue(figure.Children.OfType<TextBlock>().First(), out var number)) return;
+        var color = ((SolidColorBrush)FindResource($"FigureBrush{number}")).Color;
+        var middle = new Point(figure.ActualWidth / 2, figure.ActualHeight / 2);
+        var areas = SourcesOf(figure).Select(area => (Area: area, Center: figure.TranslatePoint(middle, area))).ToList();
+        // One wave for all areas, so the ones nearby get their outline first.
+        var reach = areas.Max(x => Distance(x.Center, x.Area, farthest: true)) / WaveEdge;
 
-    private void OnFigureEnter(object sender, MouseEventArgs e)
-    {
-        OutlineSources((Panel)sender);
-        if (!SystemParameters.ClientAreaAnimation) return;
-        // The file lists only get the outline: they are large, and someone may be reading them.
-        foreach (var area in SourcesOf(sender).Except([ImportOutline, OutputOutline])) Shake(area);
+        foreach (var (area, center) in areas)
+        {
+            var wave = new RadialGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute, Center = center, GradientOrigin = center, RadiusX = reach, RadiusY = reach,
+                GradientStops = { new GradientStop(color, WaveEdge), new GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1) }
+            };
+            area.BorderBrush = wave;
+            if (!SystemParameters.ClientAreaAnimation) continue;
+
+            var spread = new DoubleAnimation(0, reach, WaveTime);
+            wave.BeginAnimation(RadialGradientBrush.RadiusXProperty, spread);
+            wave.BeginAnimation(RadialGradientBrush.RadiusYProperty, spread);
+            // The file lists only get the outline: they are large, and someone may be reading them.
+            if (area != ImportOutline && area != OutputOutline) Shake(area, WaveTime * (Distance(center, area, farthest: false) / reach));
+        }
     }
 
     private void OnFigureLeave(object sender, MouseEventArgs e)
     {
-        foreach (var area in SourcesOf(sender)) area.ClearValue(Border.BorderBrushProperty);
+        foreach (var area in SourcesOf(sender))
+        {
+            (area.RenderTransform as TranslateTransform)?.BeginAnimation(TranslateTransform.XProperty, null);
+            if (area.BorderBrush is RadialGradientBrush { IsFrozen: false } wave) wave.BeginAnimation(Brush.OpacityProperty, new DoubleAnimation(0, FadeTime));
+        }
+    }
+
+    /// <summary>Distance from a point to the farthest or the nearest place of an area.</summary>
+    private static double Distance(Point from, FrameworkElement area, bool farthest)
+    {
+        static double Along(double at, double length, bool farthest) =>
+            farthest ? Math.Max(Math.Abs(at), Math.Abs(length - at)) : Math.Abs(at - Math.Clamp(at, 0, length));
+        return new Vector(Along(from.X, area.ActualWidth, farthest), Along(from.Y, area.ActualHeight, farthest)).Length;
     }
 
     /// <summary>Shakes an area once. It ends where it began, and nothing around it moves.</summary>
-    private static void Shake(Border area)
+    private static void Shake(Border area, TimeSpan delay)
     {
         if (area.RenderTransform is not TranslateTransform { IsFrozen: false } shift) area.RenderTransform = shift = new TranslateTransform();
-        var shake = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(400), FillBehavior = FillBehavior.Stop };
+        var shake = new DoubleAnimationUsingKeyFrames { BeginTime = delay, Duration = TimeSpan.FromMilliseconds(400), FillBehavior = FillBehavior.Stop };
         foreach (var offset in new[] { -3.0, 3, -3, 2, -1, 0 }) shake.KeyFrames.Add(new LinearDoubleKeyFrame(offset));
         shift.BeginAnimation(TranslateTransform.XProperty, shake);
     }

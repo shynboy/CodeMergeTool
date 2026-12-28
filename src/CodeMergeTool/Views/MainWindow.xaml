@@ -20,12 +20,12 @@
         <!-- Drawn over an area, or around it with room already kept, so that nothing moves when it gets a color. -->
         <Style x:Key="Outline" TargetType="Border">
             <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
         </Style>
         <Style x:Key="SettingsOutline" TargetType="Border" BasedOn="{StaticResource Outline}">
             <Setter Property="Margin" Value="-8,4,-8,0"/>
-            <Setter Property="Padding" Value="6,4,6,4"/>
+            <Setter Property="Padding" Value="7,5,7,5"/>
         </Style>
         <DataTemplate x:Key="RecentFolder">
             <Button Style="{StaticResource QuietButton}" Height="30" HorizontalContentAlignment="Left" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Label}"
