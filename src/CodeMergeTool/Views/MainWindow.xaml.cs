@@ -19,6 +19,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _viewModel = App.Services.GetRequiredService<MainViewModel>();
         _viewModel.RevealRequested += ScrollTreeTo;
+        _viewModel.OutputRevealRequested += ScrollOutputListTo;
+        _viewModel.PositionRequested += ScrollContentTo;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -79,6 +81,19 @@ public partial class MainWindow : Window
         // Dragging selects text to copy; only a plain click looks up the file.
         if (ContentBox.SelectionLength > 0) return;
         _viewModel.RevealAt(ContentBox.GetCharacterIndexFromPoint(e.GetPosition(ContentBox), snapToText: true));
+    }
+
+    private void ScrollOutputListTo(OutputFile file)
+    {
+        OutputList.UpdateLayout();
+        FindPanel(OutputList)?.BringIndexIntoViewPublic(file.Part - 1);
+    }
+
+    // Brings the line to the top, which ScrollToLine does not do for lines further down.
+    private void ScrollContentTo(int position)
+    {
+        ContentBox.UpdateLayout();
+        ContentBox.ScrollToVerticalOffset(ContentBox.VerticalOffset + ContentBox.GetRectFromCharacterIndex(position).Top);
     }
 
     /// <summary>Rows outside the view do not exist yet, so each level is scrolled to before looking for the next.</summary>

@@ -107,6 +107,7 @@ public sealed class DirectoryScannerService(ILogger<DirectoryScannerService> log
                 file.IsBinary = facts.IsBinary;
                 file.CharacterCount = facts.Characters;
                 file.NonAsciiCount = facts.NonAsciiCharacters;
+                file.ExtraBytes = facts.ExtraBytes;
                 file.BacktickRun = facts.BacktickRun;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

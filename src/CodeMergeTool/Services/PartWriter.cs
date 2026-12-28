@@ -15,6 +15,7 @@ public sealed class PartWriter(PartPlanner planner, Func<int, TextWriter> openPa
     private long _position;
     private readonly List<PartMark> _marks = [];
 
+    /// <summary>Characters in all parts, except those opened as <see cref="TextWriter.Null"/>.</summary>
     public long CharactersWritten { get; private set; }
 
     /// <summary>Where the text about each file or folder starts.</summary>
@@ -78,7 +79,7 @@ public sealed class PartWriter(PartPlanner planner, Func<int, TextWriter> openPa
         await _writer.WriteAsync(text, token);
         planner.Written(text.Length);
         _position += text.Length;
-        CharactersWritten += text.Length;
+        if (_writer != TextWriter.Null) CharactersWritten += text.Length;
     }
 
     private async Task ClosePartAsync()

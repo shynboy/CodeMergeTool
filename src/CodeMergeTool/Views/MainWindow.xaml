@@ -51,7 +51,7 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="5*" MinWidth="290"/>
+                <ColumnDefinition Width="5*" MinWidth="330"/>
                 <ColumnDefinition Width="10"/>
                 <ColumnDefinition Width="6*" MinWidth="240"/>
                 <ColumnDefinition Width="10"/>
@@ -241,46 +241,58 @@
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding OutputFilePreviews.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding OutputFiles.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <ItemsControl ItemsSource="{Binding OutputFilePreviews}" Focusable="False">
-                                <ItemsControl.Template>
-                                    <ControlTemplate TargetType="ItemsControl">
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
-                                    </ControlTemplate>
-                                </ItemsControl.Template>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Height="30" HorizontalContentAlignment="Left" ToolTip="Preview this file without writing it" AutomationProperties.Name="{Binding}"
-                                                Command="{Binding DataContext.PreviewOutputCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
-                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                                    <Style.Triggers>
-                                                        <!-- The file shown in the preview -->
-                                                        <DataTrigger Value="True">
-                                                            <DataTrigger.Binding>
-                                                                <MultiBinding Converter="{StaticResource AllEqualConverter}">
-                                                                    <Binding/>
-                                                                    <Binding Path="DataContext.PreviewedOutput" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
-                                                                </MultiBinding>
-                                                            </DataTrigger.Binding>
-                                                            <Setter Property="Background" Value="{DynamicResource SelectedBrush}"/>
-                                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Button.Style>
-                                            <DockPanel>
-                                                <Path Style="{StaticResource IconStyle}" Data="{StaticResource FileIcon}" Margin="0,0,8,0"/>
-                                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                            </DockPanel>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="42"/><ColumnDefinition Width="56"/><ColumnDefinition Width="18"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox IsChecked="{Binding AllOutputFilesIncluded}" VerticalAlignment="Center" ToolTip="Tick or clear all output files" AutomationProperties.Name="Export all output files"/>
+                                    <TextBlock Grid.Column="1" Text="File to export" Style="{StaticResource Hint}" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                                    <TextBlock Grid.Column="2" Text="Tokens" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="A rough estimate"/>
+                                    <TextBlock Grid.Column="3" Text="Size" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                                <ItemsControl x:Name="OutputList" ItemsSource="{Binding OutputFiles}" Focusable="False" VirtualizingPanel.ScrollUnit="Pixel">
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer VerticalScrollBarVisibility="Visible" CanContentScroll="True" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="Row" CornerRadius="6" Height="28">
+                                                <DockPanel>
+                                                    <CheckBox IsChecked="{Binding IsIncluded}" VerticalAlignment="Center" ToolTip="Export this file" AutomationProperties.Name="{Binding Name, StringFormat=Export {0}}"/>
+                                                    <Button Style="{StaticResource QuietButton}" Padding="6,0" HorizontalContentAlignment="Stretch" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Name}"
+                                                            Command="{Binding DataContext.PreviewOutputCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="42"/><ColumnDefinition Width="56"/></Grid.ColumnDefinitions>
+                                                            <TextBlock x:Name="FileName" Text="{Binding Name}" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding TokenText}" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Button>
+                                                </DockPanel>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsIncluded}" Value="False">
+                                                    <Setter TargetName="FileName" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectedBrush}"/>
+                                                    <Setter TargetName="FileName" Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DockPanel>
                         </Border>
                     </DockPanel>
                 </Border>
@@ -301,6 +313,16 @@
                         <StackPanel DockPanel.Dock="Top" Margin="14,12,14,10">
                             <TextBlock Text="{Binding PreviewTitle}" Style="{StaticResource PanelTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewNode.FullPath}"/>
                             <TextBlock Text="{Binding PreviewDetails}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding PreviewDestination}" Margin="0,3,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PreviewDestination}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{Binding PreviewNotice}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                         </StackPanel>
                         <TextBox x:Name="ContentBox" TextChanged="OnContentChanged" PreviewMouseLeftButtonUp="OnContentClick" Text="{Binding PreviewContent, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12,8,2,2" Margin="1"
@@ -325,11 +347,11 @@
             <Border Grid.Column="4" Style="{StaticResource Panel}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,1">
                     <StackPanel Margin="14,12,14,14" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
-                        <TextBlock Text="Output" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
+                        <TextBlock Text="Output Settings" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
                         <TextBlock Text="Format" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
                         <WrapPanel>
-                            <RadioButton GroupName="Format" Content="Plain text" Margin="0,0,20,0" IsChecked="{Binding IsMarkdown, Converter={StaticResource InverseBooleanConverter}}"/>
-                            <RadioButton GroupName="Format" Content="Markdown" IsChecked="{Binding IsMarkdown}"/>
+                            <RadioButton GroupName="Format" Content=".txt" ToolTip="Plain text" AutomationProperties.Name="Plain text (.txt)" Margin="0,0,20,0" IsChecked="{Binding IsMarkdown, Converter={StaticResource InverseBooleanConverter}}"/>
+                            <RadioButton GroupName="Format" Content=".md" ToolTip="Markdown" AutomationProperties.Name="Markdown (.md)" IsChecked="{Binding IsMarkdown}"/>
                         </WrapPanel>
                         <CheckBox Content="Start with the folder structure" Margin="-3,2,0,0" IsChecked="{Binding IncludeStructure}"/>
                         <TextBlock Text="Size" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
@@ -418,7 +440,7 @@
                         <TextBlock Text="tokens" Style="{StaticResource Hint}"/>
                     </StackPanel>
                     <StackPanel MinWidth="70" Margin="0,0,20,0">
-                        <TextBlock Text="{Binding EstimatedOutputFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="{Binding OutputFileCount}" Style="{StaticResource Figure}"/>
                         <TextBlock Text="output files" Style="{StaticResource Hint}"/>
                     </StackPanel>
                 </StackPanel>

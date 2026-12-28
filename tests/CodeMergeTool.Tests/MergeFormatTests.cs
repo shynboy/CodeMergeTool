@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.IO;
 using CodeMergeTool.Models;
 using CodeMergeTool.Services;
@@ -65,7 +66,8 @@ public sealed class MergeFormatTests : IDisposable
             var parts = await Build(files, settings);
             var estimate = MergeFormat.Estimate(files, settings);
 
-            Assert.Equal((estimate.Parts, estimate.Characters), (parts.Count, parts.Sum(x => (long)x.Length)));
+            Assert.Equal(parts.Select(x => (long)x.Length), estimate.Parts.Select(x => x.Characters));
+            AssertPlaces(files, estimate, parts);
             Assert.All(parts, x => Assert.True(x.Length <= settings.MaxCharactersPerFile));
             Assert.Equal(files.Sum(x => x.CharacterCount), parts.Sum(x => x.Count(c => c == '§')));
         }
@@ -109,10 +111,21 @@ public sealed class MergeFormatTests : IDisposable
             var estimate = MergeFormat.Estimate(files, settings);
 
             Assert.Equal(count, parts.Count);
-            Assert.Equal((estimate.Parts, estimate.Characters), (parts.Count, parts.Sum(x => (long)x.Length)));
+            Assert.Equal(parts.Select(x => (long)x.Length), estimate.Parts.Select(x => x.Characters));
+            AssertPlaces(files, estimate, parts);
             Assert.Equal(files.Sum(x => x.CharacterCount), parts.Sum(x => x.Count(c => c == '§')));
             var average = parts.Average(x => x.Length);
             Assert.All(parts, x => Assert.InRange(x.Length, average * 0.6, average * 1.4));
+        }
+    }
+
+    private static void AssertPlaces(List<FileTreeNode> files, MergeEstimate estimate, IReadOnlyList<string> parts)
+    {
+        foreach (var (file, place) in files.Zip(estimate.FileParts))
+        {
+            var heading = new Regex($@"^(FILE: |## )(\S+/)?{Regex.Escape(file.Name)}( \(continued\))?$", RegexOptions.Multiline);
+            var expected = Enumerable.Range(1, parts.Count).Where(x => heading.IsMatch(parts[x - 1]));
+            Assert.Equal(expected, Enumerable.Range(place.First, place.Last - place.First + 1));
         }
     }
 }

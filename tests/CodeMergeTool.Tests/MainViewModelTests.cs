@@ -320,15 +320,15 @@ public sealed class MainViewModelTests : IDisposable
         await _viewModel.OpenFoldersAsync(_root);
         _viewModel.Mode = ExportMode.FixedCount;
         _viewModel.PartCount = 3;
-        var name = _viewModel.OutputFilePreviews[1];
+        var output = _viewModel.OutputFiles[1];
 
-        await _viewModel.PreviewOutputCommand.ExecuteAsync(name);
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(output);
         var preview = _viewModel.PreviewContent;
-        Assert.Equal(name, _viewModel.PreviewTitle);
+        Assert.Equal(output.Name, _viewModel.PreviewTitle);
         Assert.False(Directory.Exists(_viewModel.OutputFolder));
 
         await _viewModel.ExportCommand.ExecuteAsync(null);
-        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, name)), preview);
+        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, output.Name)), preview);
 
         _viewModel.PartCount = 2;
         Assert.Equal("", _viewModel.PreviewContent);
@@ -352,8 +352,8 @@ public sealed class MainViewModelTests : IDisposable
 
         for (var part = 0; part < 3; part++)
         {
-            await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFilePreviews[part]);
-            Assert.Equal(_viewModel.OutputFilePreviews[part], _viewModel.PreviewedOutput);
+            await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[part]);
+            Assert.Equal([part + 1], HighlightedParts());
             var text = _viewModel.PreviewContent;
             foreach (var (content, name) in new[] { ("xxx", "a.cs"), ("yyy", "b.cs"), ("zzz", "c.md") })
             {
@@ -364,7 +364,7 @@ public sealed class MainViewModelTests : IDisposable
             }
         }
 
-        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFilePreviews[0]);
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[0]);
         _viewModel.SearchText = "c.md";
         _viewModel.RevealAt(_viewModel.PreviewContent.IndexOf("a.cs", StringComparison.Ordinal));
         Assert.Same(Node("a.cs"), revealed);
@@ -373,7 +373,78 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal("deep", revealed.Name);
 
         await _viewModel.ShowContentAsync(Node("b.cs"));
-        Assert.Equal("", _viewModel.PreviewedOutput);
         Assert.DoesNotContain(_viewModel.Roots.SelectMany(x => x.DescendantFiles().Concat(x.DescendantFolders())), x => x.IsInPreview || x.IsRevealed);
+    }
+
+    private IEnumerable<int> HighlightedParts() => _viewModel.OutputFiles.Where(x => x.IsHighlighted).Select(x => x.Part);
+
+    [Fact]
+    public async Task ShowingASourceFileHighlightsTheOutputFilesThatTakeIt()
+    {
+        Write("a.cs", new string('x', 3000)); Write("b.cs", new string('y', 3000)); Write("c.cs", new string('z', 25000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.IncludeStructure = false;
+        _viewModel.Mode = ExportMode.SizeLimit;
+        _viewModel.MaxCharactersPerFile = 10000;
+        OutputFile? scrolledTo = null;
+        int? position = null;
+        _viewModel.OutputRevealRequested += x => scrolledTo = x;
+        _viewModel.PositionRequested += x => position = x;
+
+        await _viewModel.ShowContentAsync(Node("c.cs"));
+        Assert.Equal(3, HighlightedParts().Count());
+        Assert.Equal(HighlightedParts().First(), scrolledTo!.Part);
+        Assert.StartsWith("Divided over", _viewModel.PreviewDestination);
+
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        var target = _viewModel.OutputFiles[Assert.Single(HighlightedParts()) - 1];
+        Assert.Contains(target.Name, _viewModel.PreviewDestination);
+
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(target);
+        Assert.Contains("b.cs", _viewModel.PreviewContent[position!.Value..(position.Value + 80)]);
+        Assert.True(Node("b.cs").IsRevealed);
+
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        Node("b.cs").IsChecked = false;
+        Assert.Empty(HighlightedParts());
+        Assert.StartsWith("Not selected", _viewModel.PreviewDestination);
+    }
+
+    [Fact]
+    public async Task OnlyTickedOutputFilesAreExportedAndCopied()
+    {
+        for (var i = 0; i < 8; i++) Write($"f{i}.cs", new string('é', 2000));
+        await _viewModel.OpenFoldersAsync(_root);
+        _viewModel.Mode = ExportMode.FixedCount;
+        _viewModel.PartCount = 4;
+        Assert.True(_viewModel.AllOutputFilesIncluded);
+        var sizes = _viewModel.OutputFiles.Select(x => x.Size.Bytes).ToList();
+
+        _viewModel.OutputFiles[0].IsIncluded = _viewModel.OutputFiles[2].IsIncluded = false;
+        Assert.Null(_viewModel.AllOutputFilesIncluded);
+        Assert.Equal("2 of 4", _viewModel.OutputFileCount);
+
+        var copied = new List<string>();
+        for (var i = 0; i < 3; i++) { await _viewModel.CopyCommand.ExecuteAsync(null); copied.Add(_clipboard.Text); }
+        Assert.Equal(copied[0], copied[2]);
+
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        var written = Directory.GetFiles(_viewModel.OutputFolder).Order().ToList();
+        Assert.Equal(new[] { 1, 3 }.Select(x => _viewModel.OutputFiles[x].Name), written.Select(Path.GetFileName));
+        Assert.Equal(new[] { sizes[1], sizes[3] }, written.Select(x => new FileInfo(x).Length));
+        Assert.Equal(copied.Take(2), written.Select(File.ReadAllText));
+        Assert.Contains("Merged 4 files into 2 output", _viewModel.ResultMessage);
+        Assert.Equal(_viewModel.TotalCharacters, copied.Take(2).Sum(x => (long)x.Length));
+
+        // The same content under another name keeps the ticks; other content clears them.
+        _viewModel.OutputBaseName = "Other";
+        Assert.Equal("2 of 4", _viewModel.OutputFileCount);
+        _viewModel.PartCount = 3;
+        Assert.Equal("3", _viewModel.OutputFileCount);
+
+        _viewModel.AllOutputFilesIncluded = false;
+        Assert.False(_viewModel.CanExport);
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.StartsWith("Tick", _viewModel.StatusMessage);
     }
 }

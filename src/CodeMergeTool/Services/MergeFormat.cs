@@ -7,7 +7,28 @@ namespace CodeMergeTool.Services;
 /// <summary>Text around one piece of content. The continued opening is used when a piece carries on in the next part.</summary>
 public sealed record MergeBlock(string Open, string ContinuedOpen, string Close);
 
-public sealed record MergeEstimate(long Characters, long Tokens, int Parts);
+/// <summary>Size of a piece of text, or of a whole part.</summary>
+public readonly record struct TextSize(long Characters, long NonAscii, long ExtraBytes)
+{
+    public long Tokens => TokenEstimate.From(Characters, NonAscii);
+    public long Bytes => Characters + ExtraBytes;
+
+    public static TextSize Of(string text) => new(text.Length, text.Count(c => c > 127), text.Sum(c => (long)FileInspector.ExtraBytes(c)));
+    public static TextSize Of(FileTreeNode file) => new(file.CharacterCount, file.NonAsciiCount, file.ExtraBytes);
+
+    /// <summary>The first characters of this text, assuming that non-ASCII characters are spread evenly.</summary>
+    public TextSize Take(long characters) => characters == Characters ? this
+        : new(characters, Share(NonAscii, characters), Share(ExtraBytes, characters));
+
+    private long Share(long value, long characters) => (long)((double)value * characters / Characters);
+
+    public static TextSize operator +(TextSize a, TextSize b) => new(a.Characters + b.Characters, a.NonAscii + b.NonAscii, a.ExtraBytes + b.ExtraBytes);
+    public static TextSize operator -(TextSize a, TextSize b) => new(a.Characters - b.Characters, a.NonAscii - b.NonAscii, a.ExtraBytes - b.ExtraBytes);
+}
+
+/// <param name="Parts">Size of each part.</param>
+/// <param name="FileParts">First and last part that hold each file, in the order of the files.</param>
+public sealed record MergeEstimate(IReadOnlyList<TextSize> Parts, IReadOnlyList<(int First, int Last)> FileParts);
 
 /// <summary>One line of the folder structure and the file or folder it stands for.</summary>
 public sealed record TreeLine(string Text, string Path);
@@ -96,32 +117,34 @@ public static class MergeFormat
     /// </summary>
     public static MergeEstimate Estimate(IReadOnlyList<FileTreeNode> files, ExportSettings settings)
     {
-        if (files.Count == 0) return new MergeEstimate(0, 0, 0);
-        var tree = settings.IncludeStructure ? TreeLength(DrawTree(files, settings.Sources)) : 0;
-        var planner = new PartPlanner(settings, UndividedLength(files, settings, tree));
-        long total = 0;
+        if (files.Count == 0) return new MergeEstimate([], []);
+        var tree = settings.IncludeStructure ? TextSize.Of(string.Join("\n", DrawTree(files, settings.Sources).Select(x => x.Text))) : default;
+        var planner = new PartPlanner(settings, UndividedLength(files, settings, (int)tree.Characters));
+        var parts = new List<TextSize>();
 
-        void Add(MergeBlock block, long content)
+        (int First, int Last) Add(MergeBlock block, TextSize content)
         {
-            if (planner.StartsNewPart(block, content)) planner.NextPart();
+            if (planner.StartsNewPart(block, content.Characters)) planner.NextPart();
+            var first = planner.Part;
             var open = block.Open;
             while (true)
             {
                 planner.Written(open.Length);
-                var take = Math.Min(content, planner.Room(block, content));
-                planner.Written(take + block.Close.Length);
-                total += open.Length + take + block.Close.Length;
+                var take = content.Take(Math.Min(content.Characters, planner.Room(block, content.Characters)));
+                planner.Written(take.Characters + block.Close.Length);
+                if (parts.Count < planner.Part) parts.Add(default);
+                parts[^1] += TextSize.Of(open) + take + TextSize.Of(block.Close);
                 content -= take;
-                if (content == 0) return;
+                if (content.Characters == 0) return (first, planner.Part);
                 planner.NextPart(block);
                 open = block.ContinuedOpen;
             }
         }
 
         if (settings.IncludeStructure) Add(Structure(settings), tree);
-        foreach (var file in files) Add(File(file, settings), file.CharacterCount);
+        var fileParts = files.Select(x => Add(File(x, settings), TextSize.Of(x))).ToList();
 
-        return new MergeEstimate(total, TokenEstimate.From(total, files.Sum(x => x.NonAsciiCount)), planner.Part);
+        return new MergeEstimate(parts, fileParts);
     }
 
     /// <summary>Characters in the output if it were one part.</summary>

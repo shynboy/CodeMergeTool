@@ -3,8 +3,9 @@ using System.Text;
 
 namespace CodeMergeTool.Services;
 
+/// <param name="ExtraBytes">Bytes that the text takes as UTF-8 beyond one for each character.</param>
 /// <param name="BacktickRun">Longest run of backticks, which a Markdown code fence has to exceed.</param>
-public readonly record struct FileFacts(bool IsBinary, long Characters, long NonAsciiCharacters = 0, int BacktickRun = 0);
+public readonly record struct FileFacts(bool IsBinary, long Characters, long NonAsciiCharacters = 0, long ExtraBytes = 0, int BacktickRun = 0);
 
 public static class FileInspector
 {
@@ -35,12 +36,12 @@ public static class FileInspector
         var sample = new byte[SampleSize];
         var read = stream.ReadAtLeast(sample, SampleSize, throwOnEndOfStream: false);
         if (LooksBinary(sample.AsSpan(0, read))) return new FileFacts(true, 0);
-        if (stream.Length > MaxExactCountBytes) return new FileFacts(false, stream.Length, 0, UncheckedBacktickRun);
+        if (stream.Length > MaxExactCountBytes) return new FileFacts(false, stream.Length, BacktickRun: UncheckedBacktickRun);
 
         stream.Position = 0;
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var buffer = new char[16 * 1024];
-        long characters = 0, nonAscii = 0;
+        long characters = 0, nonAscii = 0, extraBytes = 0;
         int run = 0, longestRun = 0;
         int count;
         while ((count = reader.Read(buffer)) > 0)
@@ -50,12 +51,16 @@ public static class FileInspector
             foreach (var c in buffer.AsSpan(0, count))
             {
                 if (c > 127) nonAscii++;
+                extraBytes += ExtraBytes(c);
                 run = c == '`' ? run + 1 : 0;
                 if (run > longestRun) longestRun = run;
             }
         }
-        return new FileFacts(false, characters, nonAscii, longestRun);
+        return new FileFacts(false, characters, nonAscii, extraBytes, longestRun);
     }
+
+    /// <summary>Bytes that a character takes as UTF-8 beyond one. Each half of a surrogate pair counts for two of the four bytes.</summary>
+    public static int ExtraBytes(char c) => c <= 0x7F ? 0 : c <= 0x7FF || char.IsSurrogate(c) ? 1 : 2;
 
     private static bool LooksBinary(ReadOnlySpan<byte> sample)
     {

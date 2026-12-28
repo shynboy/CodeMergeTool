@@ -17,13 +17,6 @@ public sealed class EnumEqualsConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is true ? parameter : Binding.DoNothing;
 }
 
-/// <summary>True when all bound values are equal.</summary>
-public sealed class AllEqualConverter : IMultiValueConverter
-{
-    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => values.All(x => Equals(x, values[0]));
-    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
-}
-
 /// <summary>Shows an element when the value is true, or when it is false with the parameter "Invert".</summary>
 public sealed class BooleanToVisibilityConverter : IValueConverter
 {

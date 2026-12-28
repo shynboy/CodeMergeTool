@@ -5,7 +5,8 @@ namespace CodeMergeTool.Services;
 public interface IExportService
 {
     /// <summary>Writes the merged output to files in the output folder.</summary>
-    Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings,
+    /// <param name="leftOut">Parts that are not written. The other parts stay the same.</param>
+    Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings, IReadOnlySet<int> leftOut,
         IProgress<ExportProgress> progress, CancellationToken cancellationToken);
 
     /// <summary>Builds the same output in memory, one text per part.</summary>

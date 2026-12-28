@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -22,7 +23,6 @@ public sealed record RecentProject(IReadOnlyList<string> Folders)
 
 public partial class MainViewModel : ObservableObject
 {
-    private const int MaxPreviewItems = 100;
     private const int MaxContentPreviewCharacters = 100_000;
     private const int MinCharactersPerFile = 1000;
     private const int MaxPartCount = 500;
@@ -40,18 +40,28 @@ public partial class MainViewModel : ObservableObject
     private MergedText? _merged;
     private int _nextCopyPart;
     private bool _previewShowsOutput;
+    private int _previewedPart;
+    private bool _includingAll;
+    private long _mergedCharacters;
+    private Dictionary<string, (int First, int Last)> _fileParts = [];
     private IReadOnlyList<PartMark> _previewMarks = [];
     private readonly List<FileTreeNode> _markedNodes = [];
     private FileTreeNode? _revealedNode;
 
     /// <summary>Asks the window to scroll the tree to a row.</summary>
     public event Action<FileTreeNode>? RevealRequested;
+
+    /// <summary>Asks the window to scroll the list of output files to this one.</summary>
+    public event Action<OutputFile>? OutputRevealRequested;
+
+    /// <summary>Asks the window to scroll the preview to this position.</summary>
+    public event Action<int>? PositionRequested;
+
     private bool _loadingProject;
     private List<string> _folders = [];
     private List<SourceFolder> _sources = [];
 
     public ObservableCollection<FileTreeNode> Roots { get; } = [];
-    public ObservableCollection<string> OutputFilePreviews { get; } = [];
     public ObservableCollection<RecentProject> RecentProjects { get; } = [];
     public ObservableCollection<FileTypeGroup> FileTypes { get; } = [];
 
@@ -64,6 +74,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string outputBaseName = "";
     [ObservableProperty] private string outputPreviewSummary = "";
+    [ObservableProperty] private IReadOnlyList<OutputFile> outputFiles = [];
+    [ObservableProperty] private string outputFileCount = "0";
     [ObservableProperty] private string statusMessage = "Choose a project folder to begin.";
     [ObservableProperty] private string resultMessage = "";
     [ObservableProperty] private bool hasResult;
@@ -93,8 +105,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool hasPreview;
     [ObservableProperty] private string previewTitle = "";
     [ObservableProperty] private string previewDetails = "";
-    // The output file shown in the preview; empty while a source file is shown.
-    [ObservableProperty] private string previewedOutput = "";
+    // The output files that take the source file in the preview; empty while an output file is shown.
+    [ObservableProperty] private string previewDestination = "";
     [ObservableProperty] private string previewContent = "";
     [ObservableProperty] private string previewNotice = "";
 
@@ -103,7 +115,20 @@ public partial class MainViewModel : ObservableObject
     public bool IsEmpty => !IsScanning && !HasProject;
     public bool IsSizeLimit => Mode == ExportMode.SizeLimit;
     public bool IsFixedCount => Mode == ExportMode.FixedCount;
-    public bool CanExport => !IsBusy && SelectedFiles > 0;
+    public bool CanExport => !IsBusy && SelectedFiles > 0 && AllOutputFilesIncluded != false;
+
+    /// <summary>True when every output file is ticked, false when none is, otherwise null. Setting it changes them all.</summary>
+    public bool? AllOutputFilesIncluded
+    {
+        get => OutputFiles.All(x => x.IsIncluded) ? true : OutputFiles.Any(x => x.IsIncluded) ? null : false;
+        set
+        {
+            _includingAll = true;
+            foreach (var file in OutputFiles) file.IsIncluded = value == true;
+            _includingAll = false;
+            RefreshIncluded();
+        }
+    }
 
     public MainViewModel(IDirectoryScannerService scanner, IExportService exporter, IClipboardService clipboard,
         SettingsStore settings, ILogger<MainViewModel> logger)
@@ -354,6 +379,7 @@ public partial class MainViewModel : ObservableObject
     private async Task ExportAsync()
     {
         if (IsBusy || !CheckReady(out var selected)) return;
+        if (!CheckIncluded()) return;
         if (string.IsNullOrWhiteSpace(OutputFolder)) { StatusMessage = "Choose an output folder."; return; }
 
         IsBusy = true; ProgressValue = 0; HasResult = false;
@@ -366,7 +392,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var settings = CurrentExportSettings();
-            var result = await _exporter.ExportAsync(selected, settings, progress, cts.Token);
+            var result = await _exporter.ExportAsync(selected, settings, LeftOutParts(), progress, cts.Token);
             _lastExportFolder = settings.OutputFolder;
             ResultMessage = $"Merged {result.ExportedFiles:N0} files into {result.OutputFiles.Count:N0} output file(s), " +
                             $"{result.CharactersWritten:N0} characters.";
@@ -388,17 +414,21 @@ public partial class MainViewModel : ObservableObject
     private async Task CopyAsync()
     {
         if (IsBusy || !CheckReady(out var selected)) return;
-        if (TotalCharacters > MaxCopyCharacters) { StatusMessage = "This is too large for the clipboard. Use Export instead."; return; }
+        if (!CheckIncluded()) return;
+        if (_mergedCharacters > MaxCopyCharacters) { StatusMessage = "This is too large for the clipboard. Use Export instead."; return; }
 
-        // The first part always reads the files again, so edits made since the last copy are included.
-        await UseMergedPartsAsync("Copy", selected, rebuild: _nextCopyPart == 0, (merged, skipped) =>
+        // The first copied part always reads the files again, so edits made since the last copy are included.
+        await UseMergedPartsAsync("Copy", selected, rebuild: _nextCopyPart == FirstIncludedFrom(0), (merged, skipped) =>
         {
             var parts = merged.Parts;
-            var part = parts[_nextCopyPart];
+            var index = FirstIncludedFrom(_nextCopyPart);
+            if (index >= parts.Count) { StatusMessage = "The files changed. Press F5 to scan again."; return; }
+            var part = parts[index];
             _clipboard.SetText(part);
-            StatusMessage = (parts.Count == 1 ? $"Copied {part.Length:N0} characters." : $"Copied part {_nextCopyPart + 1} of {parts.Count}, {part.Length:N0} characters.")
+            StatusMessage = (parts.Count == 1 ? $"Copied {part.Length:N0} characters." : $"Copied part {index + 1} of {parts.Count}, {part.Length:N0} characters.")
                             + (skipped > 0 ? $" {skipped:N0} files could not be read." : " Paste it into your chat.");
-            _nextCopyPart = (_nextCopyPart + 1) % parts.Count;
+            _nextCopyPart = FirstIncludedFrom(index + 1);
+            if (_nextCopyPart >= parts.Count) _nextCopyPart = FirstIncludedFrom(0);
             RefreshCopyLabel();
             SaveProject();
         });
@@ -406,31 +436,54 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Shows an output file as it would be exported, without writing it.</summary>
     [RelayCommand]
-    private async Task PreviewOutputAsync(string fileName)
+    private async Task PreviewOutputAsync(OutputFile file)
     {
         if (IsBusy || !CheckReady(out var selected)) return;
-        if (TotalCharacters > MaxCopyCharacters) { StatusMessage = "This is too large to preview. Use Export instead."; return; }
-        var index = OutputFilePreviews.IndexOf(fileName);
+        if (_mergedCharacters > MaxCopyCharacters) { StatusMessage = "This is too large to preview. Use Export instead."; return; }
+        var index = file.Part - 1;
+        var source = PreviewNode?.FullPath;
 
         await UseMergedPartsAsync("Preview", selected, rebuild: false, (merged, skipped) =>
         {
             var parts = merged.Parts;
-            if (index < 0 || index >= parts.Count) { StatusMessage = "The files changed. Press F5 to scan again."; return; }
+            if (index >= parts.Count) { StatusMessage = "The files changed. Press F5 to scan again."; return; }
             // Clicking the same source file again then brings it back.
             if (PreviewNode is not null) PreviewNode.IsSelected = false;
             _ = ShowContentAsync(null);
 
             var part = parts[index];
             _previewShowsOutput = HasPreview = true;
-            PreviewTitle = PreviewedOutput = fileName;
+            PreviewTitle = file.Name;
+            _previewedPart = file.Part;
+            HighlightOutputFiles();
             PreviewDetails = $"Preview of output file {index + 1:N0} of {parts.Count:N0}, {part.Length:N0} characters";
             PreviewContent = part.Length > MaxContentPreviewCharacters ? part[..MaxContentPreviewCharacters] : part;
             PreviewNotice = (part.Length > MaxContentPreviewCharacters
                 ? $"Showing the first {MaxContentPreviewCharacters:N0} characters. The exported file is complete. " : "")
                 + "Click in the text to find its file in the tree.";
             MarkFilesInPreview(merged.Marks[index]);
-            StatusMessage = skipped > 0 ? $"{skipped:N0} files could not be read." : $"Previewing {fileName}.";
+            StatusMessage = skipped > 0 ? $"{skipped:N0} files could not be read." : $"Previewing {file.Name}.";
+
+            // Coming from a source file, open the output at that file.
+            var start = merged.Marks[index].Where(x => x.IsContent && x.Path == source).Select(x => (long?)x.Start).FirstOrDefault();
+            if (source is null || start is null || start >= PreviewContent.Length) return;
+            RevealAt((int)start);
+            PositionRequested?.Invoke((int)start);
         });
+    }
+
+    /// <summary>Highlights the output file in the preview, or the ones that take the source file in the preview.</summary>
+    private void HighlightOutputFiles()
+    {
+        var (first, last) = _previewShowsOutput ? (_previewedPart, _previewedPart)
+            : PreviewNode is not null ? _fileParts.GetValueOrDefault(PreviewNode.FullPath) : default;
+        foreach (var file in OutputFiles) file.IsHighlighted = file.Part >= first && file.Part <= last;
+
+        PreviewDestination = PreviewNode is null or { IsBinary: true } ? ""
+            : first == 0 ? "Not selected, so it is in no output file."
+            : first == last ? $"Goes into {OutputName(first)}."
+            : $"Divided over {OutputName(first)} to {OutputName(last)}.";
+        if (OutputFiles.FirstOrDefault(x => x.IsHighlighted) is { } shown) OutputRevealRequested?.Invoke(shown);
     }
 
     private void MarkFilesInPreview(IReadOnlyList<PartMark> marks)
@@ -516,6 +569,41 @@ public partial class MainViewModel : ObservableObject
         return false;
     }
 
+    private bool CheckIncluded()
+    {
+        if (AllOutputFilesIncluded != false) return true;
+        StatusMessage = "Tick at least one output file.";
+        return false;
+    }
+
+    private HashSet<int> LeftOutParts() => OutputFiles.Where(x => !x.IsIncluded).Select(x => x.Part).ToHashSet();
+
+    /// <summary>Index of the next ticked output file. Parts that were not foreseen count as ticked.</summary>
+    private int FirstIncludedFrom(int index)
+    {
+        while (index < OutputFiles.Count && !OutputFiles[index].IsIncluded) index++;
+        return index;
+    }
+
+    private void OnOutputFileChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OutputFile.IsIncluded) && !_includingAll) RefreshIncluded();
+    }
+
+    /// <summary>Totals and copying cover the ticked output files only.</summary>
+    private void RefreshIncluded()
+    {
+        var included = OutputFiles.Where(x => x.IsIncluded).ToList();
+        TotalCharacters = included.Sum(x => x.Size.Characters);
+        var tokens = included.Sum(x => x.Size.Tokens);
+        EstimatedTokens = tokens == 0 ? "0" : $"~{tokens:N0}";
+        OutputFileCount = included.Count == OutputFiles.Count ? $"{included.Count:N0}" : $"{included.Count:N0} of {OutputFiles.Count:N0}";
+        _nextCopyPart = FirstIncludedFrom(0);
+        OnPropertyChanged(nameof(AllOutputFilesIncluded));
+        OnPropertyChanged(nameof(CanExport));
+        RefreshCopyLabel();
+    }
+
     private void RefreshCopyLabel() => CopyLabel = EstimatedOutputFiles <= 1 && _merged is not { Parts.Count: > 1 }
         ? "Copy"
         : $"Copy part {_nextCopyPart + 1} of {_merged?.Parts.Count ?? EstimatedOutputFiles}";
@@ -574,7 +662,8 @@ public partial class MainViewModel : ObservableObject
         _previewShowsOutput = false;
         HasPreview = PreviewNode is not null;
         PreviewTitle = PreviewNode?.Name ?? "";
-        PreviewContent = PreviewNotice = PreviewDetails = PreviewedOutput = "";
+        PreviewContent = PreviewNotice = PreviewDetails = "";
+        HighlightOutputFiles();
         if (PreviewNode is null) return;
 
         PreviewDetails = node!.IsBinary ? node.SizeText : $"{node.SizeText}, {node.CharacterCount:N0} characters";
@@ -643,35 +732,35 @@ public partial class MainViewModel : ObservableObject
             MaxCharactersPerFile = Math.Max(MinCharactersPerFile, MaxCharactersPerFile),
             PartCount = Math.Clamp(PartCount, 1, MaxPartCount)
         });
-        TotalCharacters = estimate.Characters;
-        EstimatedTokens = estimate.Tokens == 0 ? "0" : $"~{estimate.Tokens:N0}";
-        EstimatedOutputFiles = estimate.Parts;
-        PartSizeHint = estimate.Parts == 0 ? "" : $"About {estimate.Characters / estimate.Parts:N0} characters in each file.";
+        var fileParts = selected.Zip(estimate.FileParts).ToDictionary(x => x.First.FullPath, x => x.Second);
+        // The ticks belong to the content, so they hold only while each part keeps the same files.
+        var samePlan = estimate.Parts.Count == OutputFiles.Count && fileParts.Count == _fileParts.Count
+                       && fileParts.All(x => _fileParts.TryGetValue(x.Key, out var place) && place == x.Value);
+        _fileParts = fileParts;
+        _mergedCharacters = estimate.Parts.Sum(x => x.Characters);
+        EstimatedOutputFiles = estimate.Parts.Count;
+        PartSizeHint = EstimatedOutputFiles == 0 ? "" : $"About {_mergedCharacters / EstimatedOutputFiles:N0} characters in each file.";
         _merged = null;
-        _nextCopyPart = 0;
         if (_previewShowsOutput)
         {
             ClearPreviewMarks();
             PreviewContent = PreviewDetails = "";
             PreviewNotice = "The selection or options changed. Click a name under Output files to preview again.";
         }
-        RefreshCopyLabel();
-        RefreshOutputFilesList();
+        RefreshOutputFilesList(estimate.Parts, samePlan ? LeftOutParts() : []);
     }
 
-    private void RefreshOutputFilesList()
+    private void RefreshOutputFilesList(IReadOnlyList<TextSize> parts, HashSet<int> leftOut)
     {
-        var baseName = SanitizeFileName(OutputBaseName);
-        OutputFilePreviews.Clear();
-        for (var part = 1; part <= Math.Min(EstimatedOutputFiles, MaxPreviewItems); part++)
-            OutputFilePreviews.Add(OutputNaming.FileName(baseName, Mode, Format, part));
-
-        OutputPreviewSummary = EstimatedOutputFiles == 0
-            ? "Select files to see what will be written."
-            : EstimatedOutputFiles > MaxPreviewItems
-                ? $"First {MaxPreviewItems} of {EstimatedOutputFiles:N0} files. Click one to preview it. Export replaces existing files."
-                : "Click one to preview it. Export replaces existing files.";
+        var files = parts.Select((size, index) => new OutputFile(OutputName(index + 1), index + 1, size) { IsIncluded = !leftOut.Contains(index + 1) }).ToList();
+        foreach (var file in files) file.PropertyChanged += OnOutputFileChanged;
+        OutputFiles = files;
+        RefreshIncluded();
+        HighlightOutputFiles();
+        OutputPreviewSummary = files.Count == 0 ? "Select files to see what will be written." : "Click one to preview it. Export replaces existing files.";
     }
+
+    private string OutputName(int part) => OutputNaming.FileName(SanitizeFileName(OutputBaseName), Mode, Format, part);
 
     private static string SanitizeFileName(string name)
     {

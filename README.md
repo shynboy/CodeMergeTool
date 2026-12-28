@@ -17,10 +17,11 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 ## Using it
 1. Drop one or more project folders on the window, or press Ctrl+O. Dropping more folders, or Ctrl+Shift+O, adds them to the open project. F5 scans again and keeps your selection.
 2. Pick files under **Import files**. Click a name to read the file, press Space to select or clear it, and press Ctrl+F to search. **File types** selects or clears every file with an extension.
-3. Check the size and the rough token count at the bottom. Click a name under **Output files** to read that output before it is written. The tree then marks the files it contains, and a click in the text shows that file in the tree.
-4. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. The arrow between the two lists also exports. When the output is split, each press of **Copy** takes the next part.
+3. Check the size and the rough token count at the bottom. Click a name under **Output files** to read that output before it is written. The tree then marks the files it contains, and a click in the text shows that file in the tree. Clicking a file in the tree highlights the output file it goes into; open that output next and it starts at the file.
+4. Untick the output files you do not need. All are ticked at first, and again when the files in them change.
+5. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. The arrow between the two lists also exports. When the output is split, each press of **Copy** takes the next ticked part.
 
-- Output is plain text or Markdown, starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.
+- Output is plain text (.txt) or Markdown (.md), starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.
 - A folder inside another chosen folder is not added separately, so no file is merged twice.
 - Files ignored by Git are left out unless you clear that box. Nested `.gitignore` files count, as do those above the folder in the same repository. `.git/info/exclude` and global ignore files are not read.
 - Each project's settings and selection are remembered for the last eight projects, in `%AppData%\CodeMergeTool\settings.json`. File contents are never stored there.

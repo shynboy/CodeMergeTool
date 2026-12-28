@@ -10,13 +10,14 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
     private const int BufferSize = 64 * 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
-    public async Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings,
+    public async Task<ExportResult> ExportAsync(IReadOnlyList<FileTreeNode> files, ExportSettings settings, IReadOnlySet<int> leftOut,
         IProgress<ExportProgress> progress, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(settings.OutputFolder);
         var output = new List<string>();
-        var (exported, characters, _, warnings) = await MergeAsync(files, settings, part =>
+        var (complete, characters, marks, warnings) = await MergeAsync(files, settings, part =>
         {
+            if (leftOut.Contains(part)) return TextWriter.Null;
             var path = Path.Combine(settings.OutputFolder, OutputNaming.FileName(settings.OutputBaseName, settings.Mode, settings.Format, part));
             var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
                 BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -24,6 +25,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
             return new StreamWriter(stream, Utf8);
         }, progress, cancellationToken);
         progress.Report(new ExportProgress("Export completed.", 100));
+        var exported = marks.Where(x => x.IsContent && !leftOut.Contains(x.Part) && complete.Contains(x.Path!)).Select(x => x.Path).Distinct().Count();
         return new ExportResult(output, exported, warnings.Count, characters, warnings);
     }
 
@@ -41,11 +43,11 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
             Enumerable.Range(1, parts.Count).Select(part => (IReadOnlyList<PartMark>)marks.Where(x => x.Part == part).ToList()).ToList(), warnings);
     }
 
-    private async Task<(int Exported, long Characters, IReadOnlyList<PartMark> Marks, List<string> Warnings)> MergeAsync(IReadOnlyList<FileTreeNode> files,
+    private async Task<(HashSet<string> Complete, long Characters, IReadOnlyList<PartMark> Marks, List<string> Warnings)> MergeAsync(IReadOnlyList<FileTreeNode> files,
         ExportSettings settings, Func<int, TextWriter> openPart, IProgress<ExportProgress> progress, CancellationToken token)
     {
         var warnings = new List<string>();
-        var exported = 0;
+        var complete = new HashSet<string>();
         var tree = settings.IncludeStructure ? MergeFormat.DrawTree(files, settings.Sources) : [];
         var planner = new PartPlanner(settings, MergeFormat.UndividedLength(files, settings, MergeFormat.TreeLength(tree)));
         await using var writer = new PartWriter(planner, openPart, token);
@@ -84,18 +86,18 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); continue; }
 
                 await writer.BeginAsync(MergeFormat.File(file, settings), file.CharacterCount, file.FullPath);
-                var complete = true;
+                var whole = true;
                 while (read > 0)
                 {
                     await writer.WriteAsync(buffer.AsMemory(0, read));
                     try { read = await reader.ReadAsync(buffer.AsMemory(), token); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); complete = false; break; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip(file, ex); whole = false; break; }
                 }
                 await writer.EndAsync();
-                if (complete) exported++;
+                if (whole) complete.Add(file.FullPath);
             }
         }
-        return (exported, writer.CharactersWritten, writer.Marks, warnings);
+        return (complete, writer.CharactersWritten, writer.Marks, warnings);
 
         void Skip(FileTreeNode file, Exception ex)
         {

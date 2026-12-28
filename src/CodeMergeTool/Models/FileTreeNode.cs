@@ -19,6 +19,8 @@ public partial class FileTreeNode : ObservableObject
     public long CharacterCount { get; set; }
 
     public long NonAsciiCount { get; set; }
+    /// <summary>Bytes that the text takes as UTF-8 beyond one for each character.</summary>
+    public long ExtraBytes { get; set; }
 
     public int BacktickRun { get; set; }
 
