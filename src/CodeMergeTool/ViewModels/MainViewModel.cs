@@ -23,7 +23,8 @@ public sealed record RecentProject(IReadOnlyList<string> Folders)
 
 public partial class MainViewModel : ObservableObject
 {
-    private const int MaxContentPreviewCharacters = 100_000;
+    private const int MaxSourcePreviewCharacters = 20_000_000;
+    private static readonly TimeSpan LoadingIconTime = TimeSpan.FromMilliseconds(400);
     private const int MinCharactersPerFile = 1000;
     private const int MaxPartCount = 500;
     private const long MaxCopyCharacters = 20_000_000;
@@ -45,6 +46,10 @@ public partial class MainViewModel : ObservableObject
     private long _mergedCharacters;
     private Dictionary<string, (int First, int Last)> _fileParts = [];
     private IReadOnlyList<PartMark> _previewMarks = [];
+    private string _previewText = "";
+    private int _previewLength;
+    private string _previewHint = "";
+    private int _loadingTurn;
     private readonly List<FileTreeNode> _markedNodes = [];
     private FileTreeNode? _revealedNode;
 
@@ -53,6 +58,9 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Asks the window to scroll the list of output files to this one.</summary>
     public event Action<OutputFile>? OutputRevealRequested;
+
+    /// <summary>Hands the window the next piece of the text in the preview.</summary>
+    public event Action<string>? PreviewExtended;
 
     /// <summary>Asks the window to scroll the preview to this position.</summary>
     public event Action<int>? PositionRequested;
@@ -110,7 +118,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string previewDestination = "";
     // The code within the content. Set it first: the content brings the colors along.
     [ObservableProperty] private IReadOnlyList<CodeSpan> previewSpans = [];
+    // The first piece of the text. PreviewExtended brings the others, because joining them here would copy a long text over and over.
     [ObservableProperty] private string previewContent = "";
+    [ObservableProperty] private bool isLoadingPreview;
     [ObservableProperty] private string previewNotice = "";
 
     /// <summary>The first scan of a project, when there is no tree to show yet.</summary>
@@ -460,20 +470,50 @@ public partial class MainViewModel : ObservableObject
             _previewedPart = file.Part;
             HighlightOutputFiles();
             PreviewDetails = $"Preview of output file {index + 1:N0} of {parts.Count:N0}, {part.Length:N0} characters";
-            PreviewSpans = CodeSpans(merged.Marks[index], Math.Min(part.Length, MaxContentPreviewCharacters));
-            PreviewContent = part.Length > MaxContentPreviewCharacters ? part[..MaxContentPreviewCharacters] : part;
-            PreviewNotice = (part.Length > MaxContentPreviewCharacters
-                ? $"Showing the first {MaxContentPreviewCharacters:N0} characters. The exported file is complete. " : "")
-                + "Click in the text to find its file in the tree.";
+            // Coming from a source file, open the output at that file.
+            var start = source is null ? null : merged.Marks[index].Where(x => x.IsContent && x.Path == source).Select(x => (int?)x.Start).FirstOrDefault();
+            PreviewSpans = CodeSpans(merged.Marks[index], part.Length);
+            StartPreview(part, "Click in the text to find its file in the tree.", start ?? 0);
             MarkFilesInPreview(merged.Marks[index]);
             StatusMessage = skipped > 0 ? $"{skipped:N0} files could not be read." : $"Previewing {file.Name}.";
 
-            // Coming from a source file, open the output at that file.
-            var start = merged.Marks[index].Where(x => x.IsContent && x.Path == source).Select(x => (long?)x.Start).FirstOrDefault();
-            if (source is null || start is null || start >= PreviewContent.Length) return;
-            RevealAt((int)start);
-            PositionRequested?.Invoke((int)start);
+            if (start is null) return;
+            RevealAt(start.Value);
+            PositionRequested?.Invoke(start.Value);
         });
+    }
+
+    /// <summary>Shows the first piece of a text, or as much as it takes to include a position.</summary>
+    private void StartPreview(string text, string hint = "", int position = 0)
+    {
+        _previewText = text;
+        _previewHint = hint;
+        _previewLength = TextPieces.EndOfPiece(text, 0, position);
+        PreviewContent = text[.._previewLength];
+        RefreshPreviewNotice();
+    }
+
+    /// <summary>Shows the next piece of the text in the preview, if there is one.</summary>
+    public void ShowMorePreview()
+    {
+        if (_previewLength >= _previewText.Length) return;
+        var start = _previewLength;
+        _previewLength = TextPieces.EndOfPiece(_previewText, start);
+        PreviewExtended?.Invoke(_previewText[start.._previewLength]);
+        RefreshPreviewNotice();
+        _ = ShowLoadingIconAsync();
+    }
+
+    private void RefreshPreviewNotice() => PreviewNotice = (_previewLength < _previewText.Length
+        ? $"Showing {_previewLength:N0} of {_previewText.Length:N0} characters. Scroll down for more. " : "") + _previewHint;
+
+    /// <summary>A piece arrives too fast to notice, so the icon stays a moment. The text does not wait for it.</summary>
+    private async Task ShowLoadingIconAsync()
+    {
+        var turn = ++_loadingTurn;
+        IsLoadingPreview = true;
+        await Task.Delay(LoadingIconTime);
+        if (turn == _loadingTurn) IsLoadingPreview = false;
     }
 
     /// <summary>Highlights the output file in the preview, or the ones that take the source file in the preview.</summary>
@@ -662,7 +702,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var folder in Roots.SelectMany(x => x.DescendantFolders())) folder.IsExpanded = folder.Parent is null;
     }
 
-    /// <summary>Loads the start of a file into the preview pane; a later call replaces an earlier one.</summary>
+    /// <summary>Loads a file into the preview pane; a later call replaces an earlier one.</summary>
     public async Task ShowContentAsync(FileTreeNode? node)
     {
         _contentCts?.Cancel();
@@ -672,34 +712,41 @@ public partial class MainViewModel : ObservableObject
         _previewShowsOutput = false;
         HasPreview = PreviewNode is not null;
         PreviewTitle = PreviewNode?.Name ?? "";
-        PreviewContent = PreviewNotice = PreviewDetails = "";
+        StartPreview("");
+        PreviewDetails = "";
+        _loadingTurn++;
+        IsLoadingPreview = false;
         HighlightOutputFiles();
         if (PreviewNode is null) return;
 
         if (!IsBusy) StatusMessage = PreviewNode.FullPath;
         PreviewDetails = node!.IsBinary ? node.SizeText : $"{node.SizeText}, {node.CharacterCount:N0} characters";
         if (node.IsBinary) { PreviewNotice = "Binary file. It cannot be merged as text."; return; }
+        IsLoadingPreview = node.CharacterCount > TextPieces.PieceLength;
         try
         {
-            var (text, truncated) = await Task.Run(() => ReadStartAsync(node.FullPath, cts.Token), cts.Token);
+            var (text, truncated) = await Task.Run(() => ReadStartAsync(node.FullPath, node.CharacterCount, cts.Token), cts.Token);
             if (_contentCts != cts) return;
             PreviewSpans = [new CodeSpan(0, text.Length, node.Name)];
-            PreviewContent = text;
-            PreviewNotice = truncated ? $"Showing the first {MaxContentPreviewCharacters:N0} characters."
-                : text.Length == 0 ? "This file is empty." : "";
+            StartPreview(text, truncated ? $"The preview stops after {MaxSourcePreviewCharacters:N0} characters." : text.Length == 0 ? "This file is empty." : "");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { if (_contentCts == cts) PreviewNotice = $"Cannot read this file: {ex.Message}"; }
+        finally { if (_contentCts == cts) IsLoadingPreview = false; }
     }
 
-    private static async Task<(string Text, bool Truncated)> ReadStartAsync(string path, CancellationToken token)
+    private static async Task<(string Text, bool Truncated)> ReadStartAsync(string path, long expected, CancellationToken token)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.UTF8, true);
-        var buffer = new char[MaxContentPreviewCharacters];
-        var read = await reader.ReadBlockAsync(buffer.AsMemory(), token);
-        return (new string(buffer, 0, read), reader.Peek() >= 0);
+        var text = new StringBuilder((int)Math.Clamp(expected, 0, MaxSourcePreviewCharacters));
+        var buffer = new char[64 * 1024];
+        int read;
+        while (text.Length < MaxSourcePreviewCharacters
+               && (read = await reader.ReadBlockAsync(buffer.AsMemory(0, Math.Min(buffer.Length, MaxSourcePreviewCharacters - text.Length)), token)) > 0)
+            text.Append(buffer, 0, read);
+        return (text.ToString(), reader.Peek() >= 0);
     }
 
     partial void OnPartCountChanged(int value) => RefreshSelectionSummary();
@@ -756,8 +803,8 @@ public partial class MainViewModel : ObservableObject
         if (_previewShowsOutput)
         {
             ClearPreviewMarks();
-            PreviewContent = PreviewDetails = "";
-            PreviewNotice = "The selection or options changed. Click a name under Output files to preview again.";
+            PreviewDetails = "";
+            StartPreview("", "The selection or options changed. Click a name under Output files to preview again.");
         }
         RefreshOutputFilesList(estimate.Parts, samePlan ? LeftOutParts() : []);
     }

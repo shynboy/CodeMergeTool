@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using CodeMergeTool.Models;
 using CodeMergeTool.Services;
 using CodeMergeTool.Themes;
@@ -28,6 +29,8 @@ public partial class MainWindow : Window
         _viewModel.RevealRequested += ScrollTreeTo;
         _viewModel.OutputRevealRequested += ScrollOutputListTo;
         _viewModel.PositionRequested += ContentBox.ShowAtTop;
+        _viewModel.PreviewExtended += ContentBox.Append;
+        ContentBox.MoreNeeded += _viewModel.ShowMorePreview;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -101,6 +104,40 @@ public partial class MainWindow : Window
         var color = free[Random.Shared.Next(free.Length)];
         _figureColors[figure] = color;
         figure.SetResourceReference(ForegroundProperty, $"FigureBrush{color}");
+        if (figure.Parent is Panel { IsMouseOver: true } area) OutlineSources(area);
+    }
+
+    /// <summary>The areas where the user can change a total.</summary>
+    private Border[] SourcesOf(object figure) => figure == TokensFigure
+        ? [ImportOutline, OutputOutline, FormatOutline, LeaveOutOutline]
+        : [OutputOutline, SizeOutline];
+
+    private void OutlineSources(Panel figure)
+    {
+        if (!_figureColors.TryGetValue(figure.Children.OfType<TextBlock>().First(), out var color)) return;
+        foreach (var area in SourcesOf(figure)) area.SetResourceReference(Border.BorderBrushProperty, $"FigureBrush{color}");
+    }
+
+    private void OnFigureEnter(object sender, MouseEventArgs e)
+    {
+        OutlineSources((Panel)sender);
+        if (!SystemParameters.ClientAreaAnimation) return;
+        // The file lists only get the outline: they are large, and someone may be reading them.
+        foreach (var area in SourcesOf(sender).Except([ImportOutline, OutputOutline])) Shake(area);
+    }
+
+    private void OnFigureLeave(object sender, MouseEventArgs e)
+    {
+        foreach (var area in SourcesOf(sender)) area.ClearValue(Border.BorderBrushProperty);
+    }
+
+    /// <summary>Shakes an area once. It ends where it began, and nothing around it moves.</summary>
+    private static void Shake(Border area)
+    {
+        if (area.RenderTransform is not TranslateTransform { IsFrozen: false } shift) area.RenderTransform = shift = new TranslateTransform();
+        var shake = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(400), FillBehavior = FillBehavior.Stop };
+        foreach (var offset in new[] { -3.0, 3, -3, 2, -1, 0 }) shake.KeyFrames.Add(new LinearDoubleKeyFrame(offset));
+        shift.BeginAnimation(TranslateTransform.XProperty, shake);
     }
 
     private void OnToggleTheme(object sender, RoutedEventArgs e)

@@ -8,6 +8,14 @@ namespace CodeMergeTool.Services;
 /// <summary>A stretch of a text that is the content of one file. The file name tells its language.</summary>
 public readonly record struct CodeSpan(int Start, int End, string FileName);
 
+/// <summary>How far a span has been colored. Each line depends on the ones before it in the span.</summary>
+public sealed class SpanProgress(CodeSpan span)
+{
+    public CodeSpan Span { get; } = span;
+    public int Position { get; internal set; } = span.Start;
+    internal IStateStack? State { get; set; }
+}
+
 /// <param name="Start">Position within the line.</param>
 /// <param name="Color">As #RRGGBB, or null for the usual text color.</param>
 public readonly record struct ColorRun(int Start, int Length, string? Color, bool IsBold, bool IsItalic);
@@ -31,8 +39,11 @@ public static class CodeColorizer
     private static readonly Lock Gate = new();
     private static readonly Dictionary<bool, (RegistryOptions Options, Registry Registry)> Registries = [];
 
-    /// <summary>Colors every span in a text. Lines are counted from 1; lines without colors are left out.</summary>
-    public static Dictionary<int, List<ColorRun>> Colorize(string text, IReadOnlyList<CodeSpan> spans, bool dark, CancellationToken token)
+    /// <summary>
+    /// Colors the next lines of a span and moves its progress past them. The result holds the lines that have colors, by where they start in the whole text.
+    /// </summary>
+    /// <param name="text">Whole lines of the span, from its progress on.</param>
+    public static Dictionary<int, List<ColorRun>> Colorize(string text, SpanProgress span, bool dark, CancellationToken token = default)
     {
         lock (Gate)
         {
@@ -41,33 +52,32 @@ public static class CodeColorizer
                 var options = new RegistryOptions(dark ? ThemeName.DarkPlus : ThemeName.LightPlus);
                 Registries[dark] = themed = (options, new Registry(options));
             }
-            var theme = themed.Registry.GetTheme();
             var lines = new Dictionary<int, List<ColorRun>>();
-            int position = 0, number = 1;
-            foreach (var span in spans)
+            if (LoadGrammar(themed.Options, themed.Registry, span.Span.FileName) is not { } grammar)
             {
-                number += text.AsSpan(position, span.Start - position).Count('\n');
-                position = span.Start;
-                if (LoadGrammar(themed.Options, themed.Registry, span.FileName) is not { } grammar) continue;
+                span.Position = span.Span.End;
+                return lines;
+            }
 
-                IStateStack? state = null;
-                while (position < span.End)
+            var theme = themed.Registry.GetTheme();
+            var origin = span.Position;
+            var position = 0;
+            while (position < text.Length)
+            {
+                token.ThrowIfCancellationRequested();
+                var end = text.IndexOf('\n', position);
+                var next = end < 0 ? text.Length : end + 1;
+                var length = (end < 0 ? text.Length : end) - position;
+                if (length > 0 && text[position + length - 1] == '\r') length--;
+                if (length <= MaxLineLength)
                 {
-                    token.ThrowIfCancellationRequested();
-                    var end = text.IndexOf('\n', position, span.End - position);
-                    var next = end < 0 ? span.End : end + 1;
-                    var length = (end < 0 ? span.End : end) - position;
-                    if (length > 0 && text[position + length - 1] == '\r') length--;
-                    if (length <= MaxLineLength)
-                    {
-                        var result = grammar.TokenizeLine(new LineText(text.AsMemory(position, length)), state, MaxLineTime);
-                        state = result.RuleStack;
-                        var runs = result.Tokens.Select(x => ToRun(theme, x, length)).Where(x => x.Length > 0 && (x.Color is not null || x.IsBold || x.IsItalic)).ToList();
-                        if (runs.Count > 0) lines[number] = runs;
-                    }
-                    if (end >= 0) number++;
-                    position = next;
+                    var result = grammar.TokenizeLine(new LineText(text.AsMemory(position, length)), span.State, MaxLineTime);
+                    span.State = result.RuleStack;
+                    var runs = result.Tokens.Select(x => ToRun(theme, x, length)).Where(x => x.Length > 0 && (x.Color is not null || x.IsBold || x.IsItalic)).ToList();
+                    if (runs.Count > 0) lines[origin + position] = runs;
                 }
+                position = next;
+                span.Position = origin + position;
             }
             return lines;
         }

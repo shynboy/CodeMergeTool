@@ -342,6 +342,52 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task LongPreviewsShowMoreUntilTheEnd()
+    {
+        var code = string.Concat(Enumerable.Range(0, 30_000).Select(x => $"var a{x};\n"));
+        Write("a.cs", code); Write("b.cs", "class B {}");
+        await _viewModel.OpenFoldersAsync(_root);
+        var text = "";
+        int? position = null;
+        _viewModel.PreviewExtended += x => text += x;
+        _viewModel.PositionRequested += x => position = x;
+        int ShowAll()
+        {
+            for (var pieces = 1; ; pieces++)
+            {
+                var before = text.Length;
+                _viewModel.ShowMorePreview();
+                if (text.Length == before) return pieces;
+            }
+        }
+
+        await _viewModel.ShowContentAsync(Node("a.cs"));
+        text = _viewModel.PreviewContent;
+        Assert.InRange(text.Length, TextPieces.PieceLength, TextPieces.PieceLength + 20);
+        Assert.EndsWith("\n", text);
+        Assert.Contains($"of {code.Length:N0}", _viewModel.PreviewNotice);
+        Assert.InRange(ShowAll(), 3, 5);
+        Assert.Equal(code, text);
+        Assert.Equal("", _viewModel.PreviewNotice);
+
+        // The last file starts far beyond the first piece.
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        await _viewModel.PreviewOutputCommand.ExecuteAsync(_viewModel.OutputFiles[0]);
+        text = _viewModel.PreviewContent;
+        Assert.Contains("class B {}", text[position!.Value..]);
+        Assert.True(position > code.Length);
+        ShowAll();
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(File.ReadAllText(Path.Combine(_viewModel.OutputFolder, _viewModel.OutputFiles[0].Name)), text);
+
+        await _viewModel.ShowContentAsync(Node("a.cs"));
+        await _viewModel.ShowContentAsync(Node("b.cs"));
+        text = "";
+        _viewModel.ShowMorePreview();
+        Assert.Equal("", text);
+    }
+
+    [Fact]
     public async Task ClickingInTheOutputPreviewShowsTheFileInTheTree()
     {
         Write("src/deep/a.cs", new string('x', 3000)); Write("src/b.cs", new string('y', 3000)); Write("c.md", new string('z', 3000));
