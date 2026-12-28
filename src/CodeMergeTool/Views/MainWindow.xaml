@@ -54,9 +54,9 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="5*" MinWidth="330"/>
                 <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="6*" MinWidth="240"/>
-                <ColumnDefinition Width="10"/>
                 <ColumnDefinition Width="300" MinWidth="260"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="6*" MinWidth="240"/>
             </Grid.ColumnDefinitions>
 
             <!-- Files -->
@@ -325,54 +325,8 @@
             </Grid>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
 
-            <!-- File content -->
-            <Border Grid.Column="2" Style="{StaticResource Panel}">
-                <Grid>
-                    <DockPanel>
-                        <DockPanel.Style>
-                            <Style TargetType="DockPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasPreview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </DockPanel.Style>
-                        <StackPanel DockPanel.Dock="Top" Margin="14,12,14,10">
-                            <TextBlock Text="{Binding PreviewTitle}" Style="{StaticResource PanelTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewNode.FullPath}"/>
-                            <TextBlock Text="{Binding PreviewDetails}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
-                            <TextBlock Text="{Binding PreviewDestination}" Margin="0,3,0,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
-                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PreviewDestination}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Text="{Binding PreviewNotice}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
-                        </StackPanel>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="0,0,9,9" Margin="1,0,1,1" Padding="12,8,2,2">
-                            <controls:CodeViewer x:Name="ContentBox" PreviewMouseLeftButtonUp="OnContentClick" Spans="{Binding PreviewSpans}" Code="{Binding PreviewContent, Mode=OneWay}"
-                                                 Background="Transparent" Foreground="{DynamicResource TextBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
-                                                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="File content"/>
-                        </Border>
-                    </DockPanel>
-                    <TextBlock Text="Click a file, or a name under Output files, to read it here." HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasPreview}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </Border>
-            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
-
             <!-- Settings -->
-            <Border Grid.Column="4" Style="{StaticResource Panel}">
+            <Border Grid.Column="2" Style="{StaticResource Panel}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,1">
                     <StackPanel Margin="14,12,14,14" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
                         <TextBlock Text="Output Settings" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
@@ -420,6 +374,52 @@
                         <TextBlock Text="Separate entries with semicolons. Folder names apply at any depth." Style="{StaticResource Hint}" Margin="0,5,0,0"/>
                     </StackPanel>
                 </ScrollViewer>
+            </Border>
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Focusable="False"/>
+
+            <!-- File content -->
+            <Border Grid.Column="4" Style="{StaticResource Panel}">
+                <Grid>
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasPreview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <StackPanel DockPanel.Dock="Top" Margin="14,12,14,10">
+                            <TextBlock Text="{Binding PreviewTitle}" Style="{StaticResource PanelTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewNode.FullPath}"/>
+                            <TextBlock Text="{Binding PreviewDetails}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding PreviewDestination}" Margin="0,3,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PreviewDestination}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding PreviewNotice}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="0,0,9,9" Margin="1,0,1,1" Padding="12,8,2,2">
+                            <controls:CodeViewer x:Name="ContentBox" PreviewMouseLeftButtonUp="OnContentClick" Spans="{Binding PreviewSpans}" Code="{Binding PreviewContent, Mode=OneWay}"
+                                                 Background="Transparent" Foreground="{DynamicResource TextBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
+                                                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="File content"/>
+                        </Border>
+                    </DockPanel>
+                    <TextBlock Text="Click a file, or a name under Output files, to read it here." HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasPreview}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </Border>
         </Grid>
 
