@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using CodeMergeTool.Controls;
 using CodeMergeTool.Models;
 using CodeMergeTool.Services;
 using CodeMergeTool.Themes;
@@ -23,6 +24,8 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly SettingsStore _settings = App.Services.GetRequiredService<SettingsStore>();
     private readonly Dictionary<TextBlock, int> _figureColors = [];
+    private readonly PlayfulEffects _tokensEffects;
+    private readonly PlayfulEffects _outputFilesEffects;
     private double _settingsWidth = 300;
 
     public MainWindow()
@@ -30,6 +33,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _viewModel = App.Services.GetRequiredService<MainViewModel>();
         ShareFileRows(_settings.Current.ImportFilesShare);
+        _tokensEffects = new PlayfulEffects(TokensNumber, () => CanPlayOn(TokensFigure));
+        _outputFilesEffects = new PlayfulEffects(OutputFilesNumber, () => CanPlayOn(OutputFilesFigure));
         _viewModel.RevealRequested += ScrollTreeTo;
         _viewModel.OutputRevealRequested += ScrollOutputListTo;
         _viewModel.PositionRequested += ContentBox.ShowAtTop;
@@ -111,20 +116,26 @@ public partial class MainWindow : Window
         if (figure.Parent is Panel { IsMouseOver: true } area) OutlineSources(area);
     }
 
-    /// <summary>The areas where the user can change a total.</summary>
-    private Border[] SourcesOf(object figure) => figure == TokensFigure
-        ? [ImportOutline, OutputOutline, FormatOutline, LeaveOutOutline]
-        : [OutputOutline, SizeOutline];
+    private bool CanPlayOn(Panel figure) => IsActive && _viewModel.HasProject && !figure.IsMouseOver;
 
-    private void OnFigureEnter(object sender, MouseEventArgs e) => OutlineSources((Panel)sender);
+    /// <summary>The areas where the user can change a total, after the outline of the total itself.</summary>
+    private Border[] OutlinesOf(object figure) => figure == TokensFigure
+        ? [TokensOutline, ImportOutline, OutputOutline, FormatOutline, LeaveOutOutline]
+        : [OutputFilesOutline, OutputOutline, SizeOutline];
 
-    /// <summary>Spreads the color of a total from the total to the areas that change it. Each one shakes once when it arrives.</summary>
+    private void OnFigureEnter(object sender, MouseEventArgs e)
+    {
+        (sender == TokensFigure ? _tokensEffects : _outputFilesEffects).Stop();
+        OutlineSources((Panel)sender);
+    }
+
+    /// <summary>Spreads the color of a total from the total to the areas that change it. Each one shakes once when it arrives; the total stands still.</summary>
     private void OutlineSources(Panel figure)
     {
-        if (!_figureColors.TryGetValue(figure.Children.OfType<TextBlock>().First(), out var number)) return;
+        if (!_figureColors.TryGetValue(figure == TokensFigure ? TokensNumber : OutputFilesNumber, out var number)) return;
         var color = ((SolidColorBrush)FindResource($"FigureBrush{number}")).Color;
         var middle = new Point(figure.ActualWidth / 2, figure.ActualHeight / 2);
-        var areas = SourcesOf(figure).Select(area => (Area: area, Center: figure.TranslatePoint(middle, area))).ToList();
+        var areas = OutlinesOf(figure).Select(area => (Area: area, Center: figure.TranslatePoint(middle, area))).ToList();
         // One wave for all areas, so the ones nearby get their outline first.
         var reach = areas.Max(x => Distance(x.Center, x.Area, farthest: true)) / WaveEdge;
 
@@ -141,13 +152,13 @@ public partial class MainWindow : Window
             var spread = new DoubleAnimation(0, reach, WaveTime);
             wave.BeginAnimation(RadialGradientBrush.RadiusXProperty, spread);
             wave.BeginAnimation(RadialGradientBrush.RadiusYProperty, spread);
-            Shake(area, WaveTime * (Distance(center, area, farthest: false) / reach));
+            if (area != figure.Parent) Shake(area, WaveTime * (Distance(center, area, farthest: false) / reach));
         }
     }
 
     private void OnFigureLeave(object sender, MouseEventArgs e)
     {
-        foreach (var area in SourcesOf(sender))
+        foreach (var area in OutlinesOf(sender))
         {
             (area.RenderTransform as TranslateTransform)?.BeginAnimation(TranslateTransform.XProperty, null);
             if (area.BorderBrush is RadialGradientBrush { IsFrozen: false } wave) wave.BeginAnimation(Brush.OpacityProperty, new DoubleAnimation(0, FadeTime));
