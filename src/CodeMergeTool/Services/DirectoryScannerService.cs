@@ -1,3 +1,4 @@
+using System.IO;
 using CodeMergeTool.Models;
 using Microsoft.Extensions.Logging;
 
