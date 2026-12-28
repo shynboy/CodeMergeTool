@@ -15,12 +15,13 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 ```
 
 ## Using it
-1. Drop a project folder on the window, or press Ctrl+O. F5 scans it again and keeps your selection.
-2. Pick files in the tree. Click a name to read the file, press Space to select or clear it, and press Ctrl+F to search.
+1. Drop one or more project folders on the window, or press Ctrl+O. Dropping more folders, or Ctrl+Shift+O, adds them to the open project. F5 scans again and keeps your selection.
+2. Pick files in the tree. Click a name to read the file, press Space to select or clear it, and press Ctrl+F to search. **File types** selects or clears every file with an extension.
 3. Check the size and the rough token count at the bottom.
 4. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. With a size limit, each press of **Copy** takes the next part.
 
-- Output is plain text or Markdown, starts with the folder structure if you want it, and names files by their path inside the project.
+- Output is plain text or Markdown, starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.
+- A folder inside another chosen folder is not added separately, so no file is merged twice.
 - Files ignored by Git are left out unless you clear that box. Nested `.gitignore` files count, as do those above the folder in the same repository. `.git/info/exclude` and global ignore files are not read.
 - Each project's settings and selection are remembered for the last eight projects, in `%AppData%\CodeMergeTool\settings.json`. File contents are never stored there.
 - Token counts are estimated from the number of characters. Every AI model counts differently.

@@ -13,7 +13,7 @@ public sealed class MergeFormatTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private ExportSettings Settings(OutputFormat format, int? limit = null, bool structure = false) => new(
-        _root, Path.Combine(_root, "out"), "Merged", limit is null ? ExportMode.SingleFile : ExportMode.MultipleFiles,
+        [new SourceFolder(_root, "Demo")], Path.Combine(_root, "out"), "Merged", limit is null ? ExportMode.SingleFile : ExportMode.MultipleFiles,
         limit ?? 0, format, structure);
 
     private FileTreeNode AddFile(string name, string content)

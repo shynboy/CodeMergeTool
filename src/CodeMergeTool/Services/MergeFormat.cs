@@ -24,7 +24,7 @@ public static class MergeFormat
 
     public static MergeBlock File(FileTreeNode file, ExportSettings settings)
     {
-        var path = RelativePath(file, settings.RootFolder);
+        var path = RelativePath(file, settings.Sources);
         if (settings.Format == OutputFormat.Text)
         {
             var close = $"\n{Rule}\nEND FILE\n{Rule}\n";
@@ -37,20 +37,20 @@ public static class MergeFormat
 
     public static MergeBlock Structure(ExportSettings settings)
     {
-        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(settings.RootFolder));
+        var name = string.Join(", ", settings.Sources.Select(x => x.Label));
         return settings.Format == OutputFormat.Text
             ? new MergeBlock($"PROJECT: {name}\n\n", "PROJECT STRUCTURE (continued)\n\n", "\n")
             : new MergeBlock($"# {name}\n\n```text\n", "```text\n", "\n```\n");
     }
 
     /// <summary>Draws the selected files as a folder tree.</summary>
-    public static string DrawTree(IReadOnlyList<FileTreeNode> files, string rootFolder)
+    public static string DrawTree(IReadOnlyList<FileTreeNode> files, IReadOnlyList<SourceFolder> sources)
     {
         var root = new Folder();
         foreach (var file in files)
         {
             var folder = root;
-            var parts = RelativePath(file, rootFolder).Split('/');
+            var parts = RelativePath(file, sources).Split('/');
             foreach (var part in parts[..^1])
             {
                 if (!folder.Folders.TryGetValue(part, out var next)) folder.Folders[part] = next = new Folder();
@@ -105,7 +105,7 @@ public static class MergeFormat
             }
         }
 
-        if (settings.IncludeStructure) Add(Structure(settings), DrawTree(files, settings.RootFolder).Length);
+        if (settings.IncludeStructure) Add(Structure(settings), DrawTree(files, settings.Sources).Length);
         foreach (var file in files) Add(File(file, settings), file.CharacterCount);
 
         // Rough averages: tokenizers differ, code runs at 3 to 4 characters a token and accented text is denser.
@@ -119,8 +119,12 @@ public static class MergeFormat
     /// <summary>Content that still fits in a part. Always positive, so that a very long path cannot stall the split.</summary>
     public static long Room(long limit, long used, MergeBlock block) => Math.Max(2, limit - used - block.Close.Length);
 
-    private static string RelativePath(FileTreeNode file, string rootFolder) =>
-        Path.GetRelativePath(rootFolder, file.FullPath).Replace(Path.DirectorySeparatorChar, '/');
+    private static string RelativePath(FileTreeNode file, IReadOnlyList<SourceFolder> sources)
+    {
+        var source = sources.Count == 1 ? sources[0] : sources.First(x => FolderPaths.Contains(x.Path, file.FullPath));
+        var path = Path.GetRelativePath(source.Path, file.FullPath).Replace(Path.DirectorySeparatorChar, '/');
+        return sources.Count == 1 ? path : $"{source.Label}/{path}";
+    }
 
     private static string Language(string fileName)
     {

@@ -63,7 +63,7 @@ public partial class MainWindow : Window
     {
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } paths) return;
         e.Handled = true;
-        await _viewModel.OpenFolderAsync(paths[0]);
+        await _viewModel.AddFoldersAsync(paths);
     }
 
     private async void OnTreeSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e)

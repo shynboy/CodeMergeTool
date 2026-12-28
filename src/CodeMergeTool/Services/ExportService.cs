@@ -49,7 +49,7 @@ public sealed class ExportService(ILogger<ExportService> logger) : IExportServic
 
         if (settings.IncludeStructure)
         {
-            var tree = MergeFormat.DrawTree(files, settings.RootFolder);
+            var tree = MergeFormat.DrawTree(files, settings.Sources);
             await writer.BeginAsync(MergeFormat.Structure(settings), tree.Length);
             await writer.WriteAsync(tree.AsMemory());
             await writer.EndAsync();

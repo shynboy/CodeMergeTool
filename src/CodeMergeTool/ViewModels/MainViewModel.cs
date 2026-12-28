@@ -11,6 +11,12 @@ using Microsoft.Win32;
 
 namespace CodeMergeTool.ViewModels;
 
+public sealed record RecentProject(IReadOnlyList<string> Folders)
+{
+    public string Label => Folders.Count == 1 ? Folders[0] : $"{Folders[0]} and {Folders.Count - 1} more";
+    public string Details => string.Join(Environment.NewLine, Folders);
+}
+
 public partial class MainViewModel : ObservableObject
 {
     private const int MaxPreviewItems = 100;
@@ -30,12 +36,16 @@ public partial class MainViewModel : ObservableObject
     private IReadOnlyList<string>? _copyParts;
     private int _nextCopyPart;
     private bool _loadingProject;
+    private List<string> _folders = [];
+    private List<SourceFolder> _sources = [];
 
     public ObservableCollection<FileTreeNode> Roots { get; } = [];
     public ObservableCollection<string> OutputFilePreviews { get; } = [];
-    public ObservableCollection<string> RecentFolders { get; } = [];
+    public ObservableCollection<RecentProject> RecentProjects { get; } = [];
+    public ObservableCollection<FileTypeGroup> FileTypes { get; } = [];
 
-    [ObservableProperty] private string rootFolder = "";
+    [ObservableProperty] private string folderSummary = "";
+    [ObservableProperty] private string folderList = "";
     [ObservableProperty] private string outputFolder = "";
     [ObservableProperty] private string excludeExtensions = "";
     [ObservableProperty] private string excludeFolders = "";
@@ -51,10 +61,13 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool isMultipleFiles;
     [ObservableProperty] private bool isMarkdown;
     [ObservableProperty] private bool includeStructure;
-    [ObservableProperty] private bool hasProject;
-    [ObservableProperty] private bool hasRecentFolders;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOpening), nameof(IsEmpty))] private bool hasProject;
+    [ObservableProperty] private bool hasRecentProjects;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanExport))] private bool isBusy;
-    [ObservableProperty] private bool isScanning;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOpening), nameof(IsEmpty))] private bool isScanning;
+    [ObservableProperty] private bool isListingFiles;
+    [ObservableProperty] private string loadingTitle = "";
+    [ObservableProperty] private string loadingDetails = "";
     [ObservableProperty] private double progressValue;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanExport))] private int selectedFiles;
     [ObservableProperty] private long totalCharacters;
@@ -68,6 +81,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string previewContent = "";
     [ObservableProperty] private string previewNotice = "";
 
+    /// <summary>The first scan of a project, when there is no tree to show yet.</summary>
+    public bool IsOpening => IsScanning && !HasProject;
+    public bool IsEmpty => !IsScanning && !HasProject;
     public bool CanExport => !IsBusy && SelectedFiles > 0;
 
     public MainViewModel(IDirectoryScannerService scanner, IExportService exporter, IClipboardService clipboard,
@@ -77,29 +93,32 @@ public partial class MainViewModel : ObservableObject
         // Before a project is opened, show the choices made for the last one.
         ShowSettings(settings.Current.Projects.FirstOrDefault() ?? new ProjectSettings());
         OutputBaseName = new ProjectSettings().OutputBaseName;
-        RefreshRecentFolders();
+        RefreshRecentProjects();
         RefreshSelectionSummary();
     }
 
     [RelayCommand]
     private async Task BrowseRootAsync()
     {
-        var dialog = new OpenFolderDialog { Title = "Choose project folder" };
-        if (dialog.ShowDialog() == true) await OpenFolderAsync(dialog.FolderName);
+        if (PickFolders("Choose one or more project folders") is { } folders) await OpenFoldersAsync(folders);
     }
 
-    public async Task OpenFolderAsync(string folder)
+    [RelayCommand]
+    private async Task AddFolderAsync()
     {
-        if (IsBusy) return;
-        if (File.Exists(folder)) { StatusMessage = "Drop a folder, not a file."; return; }
-        if (!Directory.Exists(folder))
-        {
-            StatusMessage = $"This folder no longer exists: {folder}";
-            _settings.Current.Projects.RemoveAll(x => SameFolder(x.Folder, folder));
-            _settings.Save();
-            RefreshRecentFolders();
-            return;
-        }
+        if (PickFolders("Choose one or more folders to add") is { } folders) await AddFoldersAsync(folders);
+    }
+
+    private static string[]? PickFolders(string title)
+    {
+        var dialog = new OpenFolderDialog { Title = title, Multiselect = true };
+        return dialog.ShowDialog() == true ? dialog.FolderNames : null;
+    }
+
+    /// <summary>Opens folders as a new project, with the choices made for it earlier if there were any.</summary>
+    public async Task OpenFoldersAsync(params string[] folders)
+    {
+        if (IsBusy || !CheckFolders(folders)) return;
         SaveProject();
         Roots.Clear();
         HasProject = false;
@@ -107,25 +126,80 @@ public partial class MainViewModel : ObservableObject
         SearchText = "";
         _rememberedSelection.Clear();
         _ = ShowContentAsync(null);
-        RootFolder = folder;
-        if (_settings.Current.Projects.Find(x => SameFolder(x.Folder, folder)) is { } saved)
+        SetFolders(folders);
+        FileTypes.Clear();
+        RefreshSelectionSummary();
+        if (_settings.Current.Projects.Find(x => SameFolders(x.Folders, _folders)) is { } saved)
         {
             ShowSettings(saved);
             OutputFolder = saved.OutputFolder;
-            foreach (var (path, selected) in saved.Selection)
-                _rememberedSelection[Path.GetFullPath(path, folder)] = selected;
+            foreach (var (path, selected) in saved.Selection) _rememberedSelection[path] = selected;
         }
         else
         {
-            OutputFolder = Path.Combine(folder, OutputNaming.DefaultFolderName);
+            OutputFolder = Path.Combine(_folders[0], OutputNaming.DefaultFolderName);
             OutputBaseName = new ProjectSettings().OutputBaseName;
         }
         await ScanAsync();
         SaveProject();
     }
 
+    /// <summary>Adds folders to the open project, or opens them when there is none.</summary>
+    public async Task AddFoldersAsync(params string[] folders)
+    {
+        if (!HasProject) { await OpenFoldersAsync(folders); return; }
+        if (IsBusy || !CheckFolders(folders)) return;
+        await ChangeFoldersAsync([.. _folders, .. folders]);
+    }
+
     [RelayCommand]
-    private Task OpenRecentAsync(string folder) => OpenFolderAsync(folder);
+    private async Task RemoveFolderAsync(FileTreeNode root)
+    {
+        if (IsBusy || _folders.Count < 2) return;
+        if (PreviewNode is not null && FolderPaths.Contains(root.FullPath, PreviewNode.FullPath)) _ = ShowContentAsync(null);
+        await ChangeFoldersAsync(_folders.Where(x => !FolderPaths.Same(x, root.FullPath)));
+    }
+
+    private async Task ChangeFoldersAsync(IEnumerable<string> folders)
+    {
+        var before = _folders;
+        SetFolders(folders);
+        if (SameFolders(before, _folders)) { StatusMessage = "These folders are already in the project."; return; }
+        // The project keeps its place in the recent list instead of leaving a copy for each step.
+        _settings.Current.Projects.RemoveAll(x => SameFolders(x.Folders, before));
+        await ScanAsync();
+        SaveProject();
+    }
+
+    private void SetFolders(IEnumerable<string> folders)
+    {
+        _folders = FolderPaths.WithoutOverlaps(folders);
+        _sources = FolderPaths.Label(_folders);
+        FolderSummary = string.Join("; ", _folders);
+        FolderList = string.Join(Environment.NewLine, _folders);
+    }
+
+    private bool CheckFolders(string[] folders)
+    {
+        if (folders.Length == 0) return false;
+        if (Array.Find(folders, x => !Directory.Exists(x)) is not { } wrong) return true;
+        StatusMessage = File.Exists(wrong) ? "Drop folders, not files." : $"This folder no longer exists: {wrong}";
+        return false;
+    }
+
+    [RelayCommand]
+    private async Task OpenRecentAsync(RecentProject project)
+    {
+        if (IsBusy) return;
+        if (!CheckFolders([.. project.Folders]))
+        {
+            _settings.Current.Projects.RemoveAll(x => SameFolders(x.Folders, project.Folders));
+            _settings.Save();
+            RefreshRecentProjects();
+            return;
+        }
+        await OpenFoldersAsync([.. project.Folders]);
+    }
 
     private void ShowSettings(ProjectSettings project)
     {
@@ -148,31 +222,31 @@ public partial class MainViewModel : ObservableObject
         var selection = new Dictionary<string, bool>();
         foreach (var file in Roots.SelectMany(x => x.DescendantFiles()).Where(x => x.CanSelect))
             if (file.IsChecked == true == file.IsSensitive)
-                selection[Path.GetRelativePath(RootFolder, file.FullPath)] = file.IsChecked == true;
+                selection[file.FullPath] = file.IsChecked == true;
 
         var projects = _settings.Current.Projects;
-        projects.RemoveAll(x => SameFolder(x.Folder, RootFolder));
+        projects.RemoveAll(x => SameFolders(x.Folders, _folders));
         projects.Insert(0, new ProjectSettings
         {
-            Folder = RootFolder, OutputFolder = OutputFolder, OutputBaseName = OutputBaseName,
+            Folders = [.. _folders], OutputFolder = OutputFolder, OutputBaseName = OutputBaseName,
             ExcludeExtensions = ExcludeExtensions, ExcludeFolders = ExcludeFolders, UseGitIgnore = UseGitIgnore,
             IsMultipleFiles = IsMultipleFiles, MaxCharactersPerFile = MaxCharactersPerFile,
             IsMarkdown = IsMarkdown, IncludeStructure = IncludeStructure, Selection = selection
         });
         if (projects.Count > MaxRememberedProjects) projects.RemoveRange(MaxRememberedProjects, projects.Count - MaxRememberedProjects);
         _settings.Save();
-        RefreshRecentFolders();
+        RefreshRecentProjects();
     }
 
-    private void RefreshRecentFolders()
+    private void RefreshRecentProjects()
     {
-        RecentFolders.Clear();
-        foreach (var project in _settings.Current.Projects) RecentFolders.Add(project.Folder);
-        HasRecentFolders = RecentFolders.Count > 0;
+        RecentProjects.Clear();
+        foreach (var project in _settings.Current.Projects.Where(x => x.Folders.Count > 0)) RecentProjects.Add(new RecentProject(project.Folders));
+        HasRecentProjects = RecentProjects.Count > 0;
     }
 
-    private static bool SameFolder(string first, string second) =>
-        Path.TrimEndingDirectorySeparator(first).Equals(Path.TrimEndingDirectorySeparator(second), StringComparison.OrdinalIgnoreCase);
+    private static bool SameFolders(IReadOnlyList<string> first, IReadOnlyList<string> second) =>
+        first.Count == second.Count && first.All(x => second.Any(y => FolderPaths.Same(x, y)));
 
     [RelayCommand]
     private void BrowseOutput()
@@ -185,27 +259,26 @@ public partial class MainViewModel : ObservableObject
     private async Task ScanAsync()
     {
         if (IsBusy && !IsScanning) return;
-        if (!Directory.Exists(RootFolder))
-        {
-            if (RootFolder.Length > 0) StatusMessage = "The project folder no longer exists.";
-            return;
-        }
+        if (!CheckFolders([.. _folders])) return;
 
         // A newer scan replaces one that is still running, for example after editing two exclusion boxes.
         _operationCts?.Cancel();
         var cts = _operationCts = new CancellationTokenSource();
         IsBusy = IsScanning = true;
-        StatusMessage = "Scanning folder...";
+        ShowScanProgress(new ScanProgress(true, 0, 0));
         try
         {
             var baseName = SanitizeFileName(OutputBaseName);
-            string rootFolder = RootFolder, outputFolder = OutputFolder;
+            var outputFolder = OutputFolder;
+            var sources = _sources;
             var options = new ScanOptions(ParseExtensions(), ParseList(ExcludeFolders),
-                path => OutputNaming.IsGenerated(path, rootFolder, outputFolder, baseName), UseGitIgnore);
-            var root = await _scanner.ScanAsync(rootFolder, options, cts.Token);
+                path => sources.Any(x => OutputNaming.IsGenerated(path, x.Path, outputFolder, baseName)), UseGitIgnore);
+            var progress = new Progress<ScanProgress>(p => { if (_operationCts == cts) ShowScanProgress(p); });
+            var roots = await _scanner.ScanAsync(sources.Select(x => x.Path).ToList(), options, progress, cts.Token);
             if (_operationCts != cts) return;
-            ShowTree(root);
-            StatusMessage = $"Found {root.DescendantFiles().Count():N0} files.";
+            foreach (var (root, source) in roots.Zip(sources)) root.Name = source.Label;
+            ShowTree(roots);
+            StatusMessage = $"Found {roots.Sum(x => x.DescendantFiles().Count()):N0} files.";
         }
         catch (OperationCanceledException) { if (_operationCts == cts) StatusMessage = "Scan cancelled."; }
         catch (Exception ex)
@@ -215,12 +288,21 @@ public partial class MainViewModel : ObservableObject
         }
         finally
         {
-            if (_operationCts == cts) { IsBusy = IsScanning = false; _operationCts = null; }
+            if (_operationCts == cts) { IsBusy = IsScanning = IsListingFiles = false; ProgressValue = 0; _operationCts = null; }
             cts.Dispose();
         }
     }
 
-    private void ShowTree(FileTreeNode root)
+    private void ShowScanProgress(ScanProgress progress)
+    {
+        IsListingFiles = progress.IsListing;
+        ProgressValue = progress.Percent;
+        LoadingTitle = progress.IsListing ? "Finding files" : $"{Math.Floor(progress.Percent):0}%";
+        LoadingDetails = progress.IsListing ? $"{progress.FilesFound:N0} found" : $"Read {progress.FilesRead:N0} of {progress.FilesFound:N0} files";
+        StatusMessage = progress.IsListing ? $"Finding files, {LoadingDetails}" : $"Loading {LoadingTitle}. {LoadingDetails}";
+    }
+
+    private void ShowTree(IReadOnlyList<FileTreeNode> roots)
     {
         foreach (var file in Roots.SelectMany(x => x.DescendantFiles()))
             _rememberedSelection[file.FullPath] = file.IsChecked == true;
@@ -228,14 +310,22 @@ public partial class MainViewModel : ObservableObject
         foreach (var old in Roots) old.ApplyFilter("");
         var folders = Roots.SelectMany(x => x.DescendantFolders()).ToDictionary(x => x.FullPath, x => x.IsExpanded);
 
-        root.RestoreSelection(path => _rememberedSelection.TryGetValue(path, out var value) ? value : null);
-        foreach (var folder in root.DescendantFolders())
-            if (folders.TryGetValue(folder.FullPath, out var expanded)) folder.IsExpanded = expanded;
-        root.SelectionChanged += RefreshSelectionSummary;
+        foreach (var root in roots)
+        {
+            root.RestoreSelection(path => _rememberedSelection.TryGetValue(path, out var value) ? value : null);
+            foreach (var folder in root.DescendantFolders())
+                if (folders.TryGetValue(folder.FullPath, out var expanded)) folder.IsExpanded = expanded;
+            root.CanRemove = roots.Count > 1;
+            root.SelectionChanged += RefreshSelectionSummary;
+        }
 
         Roots.Clear();
-        Roots.Add(root);
+        foreach (var root in roots) Roots.Add(root);
         HasProject = true;
+        FileTypes.Clear();
+        foreach (var group in roots.SelectMany(x => x.DescendantFiles()).Where(FileTypeGroup.Includes)
+                     .GroupBy(FileTypeGroup.ExtensionOf).OrderByDescending(x => x.Count()).ThenBy(x => x.Key, StringComparer.Ordinal))
+            FileTypes.Add(new FileTypeGroup(group.Key, group.ToList(), SelectFileType));
         ApplyFilter();
         RefreshSelectionSummary();
     }
@@ -327,7 +417,7 @@ public partial class MainViewModel : ObservableObject
         ? "Copy"
         : $"Copy part {_nextCopyPart + 1} of {_copyParts?.Count ?? EstimatedOutputFiles}";
 
-    private ExportSettings CurrentExportSettings() => new(RootFolder, OutputFolder, SanitizeFileName(OutputBaseName),
+    private ExportSettings CurrentExportSettings() => new(_sources, OutputFolder, SanitizeFileName(OutputBaseName),
         Mode, MaxCharactersPerFile, Format, IncludeStructure);
 
     [RelayCommand]
@@ -341,6 +431,19 @@ public partial class MainViewModel : ObservableObject
     {
         try { Process.Start(new ProcessStartInfo(_lastExportFolder) { UseShellExecute = true })?.Dispose(); }
         catch (Exception ex) { _logger.LogWarning(ex, "Cannot open output folder"); StatusMessage = $"Cannot open folder: {ex.Message}"; }
+    }
+
+    private void SelectFileType(FileTypeGroup type, bool value)
+    {
+        foreach (var root in Roots)
+            root.SetFilesChecked(value, x => FileTypeGroup.Includes(x) && FileTypeGroup.ExtensionOf(x) == type.Extension);
+    }
+
+    [RelayCommand]
+    private void SelectAllFileTypes(string value)
+    {
+        var selected = value == "All";
+        foreach (var root in Roots) root.SetFilesChecked(selected, FileTypeGroup.Includes);
     }
 
     [RelayCommand]
@@ -428,6 +531,7 @@ public partial class MainViewModel : ObservableObject
     {
         var selected = SelectedNodes();
         SelectedFiles = selected.Count;
+        foreach (var type in FileTypes) type.Refresh();
         var estimate = MergeFormat.Estimate(selected, CurrentExportSettings() with { MaxCharactersPerFile = Math.Max(MinCharactersPerFile, MaxCharactersPerFile) });
         TotalCharacters = estimate.Characters;
         EstimatedTokens = estimate.Tokens == 0 ? "0" : $"~{estimate.Tokens:N0}";

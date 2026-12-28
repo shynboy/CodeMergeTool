@@ -15,8 +15,8 @@ public static class OutputNaming
 
     public static bool IsGenerated(string path, string rootFolder, string outputFolder, string baseName)
     {
-        if (SamePath(path, Path.Combine(rootFolder, DefaultFolderName))) return true;
-        if (string.IsNullOrWhiteSpace(outputFolder) || !SamePath(Path.GetDirectoryName(path) ?? "", outputFolder)) return false;
+        if (FolderPaths.Same(path, Path.Combine(rootFolder, DefaultFolderName))) return true;
+        if (string.IsNullOrWhiteSpace(outputFolder) || !FolderPaths.Same(Path.GetDirectoryName(path) ?? "", outputFolder)) return false;
 
         if (!Enum.GetValues<OutputFormat>().Any(x => Extension(x).Equals(Path.GetExtension(path), StringComparison.OrdinalIgnoreCase)))
             return false;
@@ -26,7 +26,4 @@ public static class OutputNaming
         var part = name[(baseName.Length + 1)..];
         return part.Length >= 3 && part.All(char.IsAsciiDigit);
     }
-
-    private static bool SamePath(string first, string second) =>
-        Path.TrimEndingDirectorySeparator(first).Equals(Path.TrimEndingDirectorySeparator(second), StringComparison.OrdinalIgnoreCase);
 }

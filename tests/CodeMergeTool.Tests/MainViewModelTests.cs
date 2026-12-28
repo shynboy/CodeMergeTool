@@ -56,7 +56,7 @@ public sealed class MainViewModelTests : IDisposable
         _viewModel.IsMarkdown = markdown;
         Write("a.cs", string.Concat(Enumerable.Repeat("Tiếng Việt có dấu đầy đủ ", 400)));
         Write("b.cs", "class B {}");
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
         _viewModel.IsMultipleFiles = severalFiles;
         _viewModel.MaxCharactersPerFile = 1000;
 
@@ -75,7 +75,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         Write("a.cs", new string('a', 3000));
         Write("MergedCode_notes.txt", "written by hand");
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
         if (besideSources) _viewModel.OutputFolder = _root;
         _viewModel.IsMultipleFiles = true;
         _viewModel.MaxCharactersPerFile = 1000;
@@ -91,7 +91,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         Write("src/a.cs", "a");
         Write("src/b.cs", "b");
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
         Node("a.cs").IsChecked = false;
         Node("a.cs").Parent!.IsExpanded = true;
         Write("src/c.cs", "c");
@@ -114,7 +114,7 @@ public sealed class MainViewModelTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "utf16.txt"), "text", Encoding.Unicode);
         File.WriteAllBytes(Path.Combine(_root, "icon.ico"), [0, 0, 1, 0, 1, 0]);
 
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
 
         Assert.False(Node(".env").IsChecked);
         Assert.True(Node(".env").CanSelect);
@@ -127,7 +127,7 @@ public sealed class MainViewModelTests : IDisposable
     public async Task NewestScanWinsWhenExclusionsChangeQuickly()
     {
         Write("a.cs", "a"); Write("b.md", "b"); Write("docs/c.cs", "c");
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
 
         _viewModel.ExcludeExtensions = ".md";
         _viewModel.ExcludeFolders = "docs";
@@ -142,7 +142,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         Write("a.cs", "class A {}");
         File.WriteAllBytes(Path.Combine(_root, "icon.ico"), [0, 1]);
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
 
         await _viewModel.ShowContentAsync(Node("a.cs"));
         Assert.Equal("class A {}", _viewModel.PreviewContent);
@@ -156,7 +156,7 @@ public sealed class MainViewModelTests : IDisposable
     public async Task CopyStepsThroughThePartsAndStartsAgain()
     {
         Write("a.cs", new string('§', 1500));
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
         _viewModel.IsMultipleFiles = true;
         _viewModel.MaxCharactersPerFile = 1000;
         Assert.Equal("Copy part 1 of 3", _viewModel.CopyLabel);
@@ -181,7 +181,7 @@ public sealed class MainViewModelTests : IDisposable
     public async Task ProjectChoicesAreRestoredNextTime()
     {
         Write("src/a.cs", "a"); Write("b.cs", "b"); Write(".env", "X=1");
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
         Node("a.cs").IsChecked = false;
         Node(".env").IsChecked = true;
         _viewModel.IsMarkdown = true;
@@ -189,9 +189,9 @@ public sealed class MainViewModelTests : IDisposable
         _viewModel.SaveProject();
 
         var next = CreateViewModel();
-        Assert.Equal([_root], next.RecentFolders);
+        Assert.Equal([_root], next.RecentProjects.Single().Folders);
         Assert.True(next.IsMarkdown);
-        await next.OpenFolderAsync(_root);
+        await next.OpenFoldersAsync(_root);
 
         Assert.Equal("Shop", next.OutputBaseName);
         Assert.Equal([".env", "b.cs"], next.Roots[0].DescendantFiles().Where(x => x.IsChecked == true).Select(x => x.Name).Order(StringComparer.Ordinal));
@@ -202,21 +202,22 @@ public sealed class MainViewModelTests : IDisposable
     {
         var gone = Path.Combine(_root, "gone");
         Write("gone/a.cs", "a");
-        await _viewModel.OpenFolderAsync(gone);
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(gone);
+        var recent = _viewModel.RecentProjects.Single();
+        await _viewModel.OpenFoldersAsync(_root);
         Directory.Delete(gone, recursive: true);
 
-        await _viewModel.OpenRecentCommand.ExecuteAsync(gone);
+        await _viewModel.OpenRecentCommand.ExecuteAsync(recent);
 
-        Assert.Equal([_root], _viewModel.RecentFolders);
-        Assert.Equal(_root, _viewModel.RootFolder);
+        Assert.Equal([_root], _viewModel.RecentProjects.Single().Folders);
+        Assert.Equal(_root, _viewModel.FolderSummary);
     }
 
     [Fact]
     public async Task GitIgnoredFilesAreLeftOutUntilSwitchedOff()
     {
         Write(".gitignore", "*.log\n"); Write("a.cs", "a"); Write("debug.log", "x");
-        await _viewModel.OpenFolderAsync(_root);
+        await _viewModel.OpenFoldersAsync(_root);
         Assert.Equal([".gitignore", "a.cs"], Names());
 
         _viewModel.UseGitIgnore = false;
@@ -228,6 +229,67 @@ public sealed class MainViewModelTests : IDisposable
     public void DamagedSettingsFallBackToDefaults()
     {
         File.WriteAllText(Path.Combine(_settingsFolder, "settings.json"), "{ not json");
-        Assert.Empty(CreateViewModel().RecentFolders);
+        Assert.Empty(CreateViewModel().RecentProjects);
+    }
+
+    [Fact]
+    public async Task SeveralFoldersMergeTogetherUnderTheirOwnNames()
+    {
+        Write("one/api/a.cs", "a"); Write("two/api/a.cs", "b"); Write("web/c.cs", "c");
+        string one = Path.Combine(_root, "one", "api"), two = Path.Combine(_root, "two", "api"), web = Path.Combine(_root, "web");
+        await _viewModel.OpenFoldersAsync(one, two);
+        _viewModel.Roots[0].DescendantFiles().Single().IsChecked = false;
+        await _viewModel.AddFoldersAsync(web);
+
+        Assert.Equal(["api", "api (2)", "web"], _viewModel.Roots.Select(x => x.Name));
+        Assert.Equal(2, _viewModel.SelectedFiles);
+        await _viewModel.CopyCommand.ExecuteAsync(null);
+        Assert.Contains("FILE: api (2)/a.cs", _clipboard.Text);
+        Assert.Contains("FILE: web/c.cs", _clipboard.Text);
+        Assert.Equal(_viewModel.TotalCharacters, _clipboard.Text.Length);
+
+        await _viewModel.RemoveFolderCommand.ExecuteAsync(_viewModel.Roots[1]);
+        Assert.Equal([one, web], _viewModel.RecentProjects.Single().Folders);
+        Assert.Equal(1, _viewModel.SelectedFiles);
+
+        var next = CreateViewModel();
+        await next.OpenRecentCommand.ExecuteAsync(next.RecentProjects.Single());
+        Assert.Equal(["api", "web"], next.Roots.Select(x => x.Name));
+        Assert.Equal(1, next.SelectedFiles);
+    }
+
+    [Fact]
+    public async Task FolderInsideAnotherIsNotMergedTwice()
+    {
+        Write("src/a.cs", "a"); Write("src-old/b.cs", "b");
+        var src = Path.Combine(_root, "src");
+        await _viewModel.OpenFoldersAsync(src);
+        await _viewModel.AddFoldersAsync(Path.Combine(_root, "src-old"));
+        Assert.Equal(2, _viewModel.Roots.Count);
+
+        await _viewModel.AddFoldersAsync(_root);
+        Assert.Equal(_root, _viewModel.FolderSummary);
+        await _viewModel.AddFoldersAsync(src);
+        Assert.Single(_viewModel.Roots);
+    }
+
+    [Fact]
+    public async Task FileTypesSelectAcrossFoldersAndShowMixedState()
+    {
+        Write("one/a.cs", "a"); Write("one/b.CS", "b"); Write("one/c.md", "c"); Write("one/.env", "X=1");
+        Write("two/d.cs", "d"); Write("two/LICENSE", "l");
+        await _viewModel.OpenFoldersAsync(Path.Combine(_root, "one"), Path.Combine(_root, "two"));
+        FileTypeGroup Type(string extension) => _viewModel.FileTypes.Single(x => x.Extension == extension);
+
+        Assert.Equal([(".cs", 3), ("", 1), (".md", 1)], _viewModel.FileTypes.Select(x => (x.Extension, x.Count)));
+
+        _viewModel.SelectAllFileTypesCommand.Execute("None");
+        Type(".cs").IsChecked = true;
+        Assert.Equal(["a.cs", "b.CS", "d.cs"], _viewModel.Roots.SelectMany(x => x.DescendantFiles()).Where(x => x.IsChecked == true).Select(x => x.Name).Order());
+
+        _viewModel.Roots[1].DescendantFiles().Single(x => x.Name == "d.cs").IsChecked = false;
+        Assert.Null(Type(".cs").IsChecked);
+        Type(".cs").IsChecked = false;
+        Assert.Equal(0, _viewModel.SelectedFiles);
     }
 }

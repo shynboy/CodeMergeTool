@@ -23,12 +23,14 @@ public sealed class DirectoryScannerServiceTests
         try
         {
             var scanner = new DirectoryScannerService(NullLogger<DirectoryScannerService>.Instance);
-            var tree = await scanner.ScanAsync(
-                root,
+            var trees = await scanner.ScanAsync(
+                [root],
                 new ScanOptions(
                     new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                     new HashSet<string>(["bin", "obj"], StringComparer.OrdinalIgnoreCase)),
+                null,
                 CancellationToken.None);
+            var tree = Assert.Single(trees);
 
             var paths = tree.DescendantFiles().Select(file => file.FullPath).ToArray();
             Assert.Contains(Path.Combine(root, "src", "Program.cs"), paths);
@@ -40,5 +42,37 @@ public sealed class DirectoryScannerServiceTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task ScanAsync_ReportsProgressAcrossAllFolders()
+    {
+        var root = Directory.CreateTempSubdirectory("CodeMergeTool-").FullName;
+        try
+        {
+            foreach (var folder in new[] { "a", "b" })
+            {
+                Directory.CreateDirectory(Path.Combine(root, folder));
+                for (var i = 0; i < 40; i++) await File.WriteAllTextAsync(Path.Combine(root, folder, $"{i}.cs"), "x");
+            }
+            var reports = new Reports();
+            var none = new HashSet<string>();
+            await new DirectoryScannerService(NullLogger<DirectoryScannerService>.Instance).ScanAsync(
+                [Path.Combine(root, "a"), Path.Combine(root, "b")],
+                new ScanOptions(none, none, _ => { Thread.Sleep(2); return false; }), reports, CancellationToken.None);
+
+            Assert.Contains(reports.Items, x => x.IsListing);
+            var reading = reports.Items.Where(x => !x.IsListing).ToList();
+            Assert.NotEmpty(reading);
+            Assert.All(reading, x => Assert.Equal(80, x.FilesFound));
+            Assert.All(reports.Items, x => Assert.InRange(x.Percent, 0, 100));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class Reports : IProgress<ScanProgress>
+    {
+        public List<ScanProgress> Items { get; } = [];
+        public void Report(ScanProgress value) { lock (Items) Items.Add(value); }
     }
 }

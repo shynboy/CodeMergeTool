@@ -8,7 +8,8 @@ public partial class FileTreeNode : ObservableObject
     private bool _updating;
     private bool? _expandedBeforeFilter;
 
-    public string Name { get; }
+    /// <summary>File or folder name. A project folder gets another label when two share a name.</summary>
+    public string Name { get; set; }
     public string FullPath { get; }
     public bool IsDirectory { get; }
     public long Length { get; }
@@ -36,6 +37,9 @@ public partial class FileTreeNode : ObservableObject
     [ObservableProperty] private bool isVisible = true;
     [ObservableProperty] private bool isExpanded;
 
+    /// <summary>True for a project folder that can be taken out because others remain.</summary>
+    [ObservableProperty] private bool canRemove;
+
     /// <summary>Raised on the root node once per selection change, however many files it affected.</summary>
     public event Action? SelectionChanged;
 
@@ -53,15 +57,18 @@ public partial class FileTreeNode : ObservableObject
     partial void OnIsCheckedChanged(bool? value)
     {
         if (_updating) return;
-        if (value.HasValue && IsDirectory) SetCheckedRecursively(value.Value, visibleOnly: false);
+        if (value.HasValue && IsDirectory) SetCheckedRecursively(value.Value, _ => true);
         Parent?.RefreshCheckStateUpwards();
         NotifySelectionChanged();
     }
 
     /// <summary>Selects or clears every file that matches the current filter.</summary>
-    public void SetVisibleFilesChecked(bool value)
+    public void SetVisibleFilesChecked(bool value) => SetFilesChecked(value, x => x.IsVisible);
+
+    /// <summary>Selects or clears the files that match, except that files which may hold secrets are never selected.</summary>
+    public void SetFilesChecked(bool value, Func<FileTreeNode, bool> matches)
     {
-        SetCheckedRecursively(value, visibleOnly: true);
+        SetCheckedRecursively(value, matches);
         Parent?.RefreshCheckStateUpwards();
         NotifySelectionChanged();
     }
@@ -80,15 +87,15 @@ public partial class FileTreeNode : ObservableObject
         }
     }
 
-    private void SetCheckedRecursively(bool value, bool visibleOnly)
+    private void SetCheckedRecursively(bool value, Func<FileTreeNode, bool> matches)
     {
         if (IsDirectory)
         {
-            foreach (var child in Children) child.SetCheckedRecursively(value, visibleOnly);
+            foreach (var child in Children) child.SetCheckedRecursively(value, matches);
             RefreshCheckState();
             return;
         }
-        if (visibleOnly && !IsVisible) return;
+        if (!matches(this)) return;
         if (value && (IsBinary || IsSensitive)) return;
         SetCheckedSilently(value);
     }
