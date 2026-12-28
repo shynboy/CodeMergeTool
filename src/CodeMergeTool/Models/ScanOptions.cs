@@ -4,4 +4,5 @@ namespace CodeMergeTool.Models;
 public sealed record ScanOptions(
     IReadOnlySet<string> ExcludedExtensions,
     IReadOnlySet<string> ExcludedFolderNames,
-    Func<string, bool>? IsGeneratedOutput = null);
+    Func<string, bool>? IsGeneratedOutput = null,
+    bool UseGitIgnore = false);

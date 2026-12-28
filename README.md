@@ -17,12 +17,18 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 ## Using it
 1. Drop a project folder on the window, or press Ctrl+O. F5 scans it again and keeps your selection.
 2. Pick files in the tree. Click a name to read the file, press Space to select or clear it, and press Ctrl+F to search.
-3. Check the totals at the bottom, then press **Export** (Ctrl+E).
+3. Check the size and the rough token count at the bottom.
+4. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. With a size limit, each press of **Copy** takes the next part.
+
+- Output is plain text or Markdown, starts with the folder structure if you want it, and names files by their path inside the project.
+- Files ignored by Git are left out unless you clear that box. Nested `.gitignore` files count, as do those above the folder in the same repository. `.git/info/exclude` and global ignore files are not read.
+- Each project's settings and selection are remembered for the last eight projects, in `%AppData%\CodeMergeTool\settings.json`. File contents are never stored there.
+- Token counts are estimated from the number of characters. Every AI model counts differently.
 
 - Files that usually hold secrets, such as `.env` and private keys, start unselected. **Select all** skips them, so select them one by one if you need them.
 - Binary files are listed but cannot be selected.
 - Files written by an earlier export, and the `CodeMergeOutput` folder in the project root, are left out of the tree.
-- The colours follow the Windows light or dark setting when the app starts. The moon button switches them until you close the app.
+- The colours follow the Windows light or dark setting when the app starts. The moon button switches them and remembers your choice.
 
 ## Design
 - WPF + CommunityToolkit.Mvvm
@@ -32,7 +38,7 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 - A scan reads text files up to 16 MB to detect binary content and count characters exactly. Larger files are estimated from their size.
 - Export reads files again using asynchronous buffered streams.
 - Export cancellation is supported.
-- Multi-part output is split at the configured UTF-16 character count. File boundaries are preserved unless a source file crosses a part boundary; large files are split automatically.
+- Multi-part output stays within the configured UTF-16 character count. A file moves whole to the next part when it does not fit, and is divided only when it is larger than a part.
 - Unreadable files are skipped and reported in the completion summary.
 
 ## Notes

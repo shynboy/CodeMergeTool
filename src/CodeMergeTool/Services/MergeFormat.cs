@@ -1,0 +1,131 @@
+using System.IO;
+using System.Text;
+using CodeMergeTool.Models;
+
+namespace CodeMergeTool.Services;
+
+/// <summary>Text around one piece of content. The continued opening is used when a piece carries on in the next part.</summary>
+public sealed record MergeBlock(string Open, string ContinuedOpen, string Close);
+
+public sealed record MergeEstimate(long Characters, long Tokens, int Parts);
+
+/// <summary>Decides how merged output looks and how it is divided into parts.</summary>
+public static class MergeFormat
+{
+    private const string Rule = "==================================================";
+
+    private static readonly Dictionary<string, string> Languages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".cs"] = "csharp", [".js"] = "javascript", [".mjs"] = "javascript", [".cjs"] = "javascript", [".ts"] = "typescript",
+        [".py"] = "python", [".rb"] = "ruby", [".rs"] = "rust", [".kt"] = "kotlin", [".md"] = "markdown", [".yml"] = "yaml",
+        [".sh"] = "bash", [".ps1"] = "powershell", [".xaml"] = "xml", [".csproj"] = "xml", [".props"] = "xml", [".targets"] = "xml",
+        [".resx"] = "xml", [".config"] = "xml", [".h"] = "c", [".hpp"] = "cpp", [".cc"] = "cpp", [".cshtml"] = "html", [".razor"] = "razor"
+    };
+
+    public static MergeBlock File(FileTreeNode file, ExportSettings settings)
+    {
+        var path = RelativePath(file, settings.RootFolder);
+        if (settings.Format == OutputFormat.Text)
+        {
+            var close = $"\n{Rule}\nEND FILE\n{Rule}\n";
+            return new MergeBlock($"\n{Rule}\nFILE: {path}\n{Rule}\n", $"\n{Rule}\nFILE: {path} (continued)\n{Rule}\n", close);
+        }
+        var fence = new string('`', Math.Max(3, file.BacktickRun + 1));
+        var opening = $"{fence}{Language(file.Name)}\n";
+        return new MergeBlock($"\n## {path}\n\n{opening}", $"\n## {path} (continued)\n\n{opening}", $"\n{fence}\n");
+    }
+
+    public static MergeBlock Structure(ExportSettings settings)
+    {
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(settings.RootFolder));
+        return settings.Format == OutputFormat.Text
+            ? new MergeBlock($"PROJECT: {name}\n\n", "PROJECT STRUCTURE (continued)\n\n", "\n")
+            : new MergeBlock($"# {name}\n\n```text\n", "```text\n", "\n```\n");
+    }
+
+    /// <summary>Draws the selected files as a folder tree.</summary>
+    public static string DrawTree(IReadOnlyList<FileTreeNode> files, string rootFolder)
+    {
+        var root = new Folder();
+        foreach (var file in files)
+        {
+            var folder = root;
+            var parts = RelativePath(file, rootFolder).Split('/');
+            foreach (var part in parts[..^1])
+            {
+                if (!folder.Folders.TryGetValue(part, out var next)) folder.Folders[part] = next = new Folder();
+                folder = next;
+            }
+            folder.Files.Add(parts[^1]);
+        }
+        var lines = new List<string>();
+        Draw(root, "", lines);
+        return string.Join('\n', lines);
+    }
+
+    private sealed class Folder
+    {
+        public SortedDictionary<string, Folder> Folders { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public List<string> Files { get; } = [];
+    }
+
+    private static void Draw(Folder folder, string indent, List<string> lines)
+    {
+        var count = folder.Folders.Count + folder.Files.Count;
+        foreach (var (name, child) in folder.Folders)
+        {
+            var last = --count == 0;
+            lines.Add($"{indent}{(last ? "└── " : "├── ")}{name}/");
+            Draw(child, indent + (last ? "    " : "│   "), lines);
+        }
+        foreach (var name in folder.Files) lines.Add($"{indent}{(--count == 0 ? "└── " : "├── ")}{name}");
+    }
+
+    /// <summary>
+    /// Predicts what an export writes by following the same steps as <see cref="PartWriter"/> without reading files.
+    /// </summary>
+    public static MergeEstimate Estimate(IReadOnlyList<FileTreeNode> files, ExportSettings settings)
+    {
+        if (files.Count == 0) return new MergeEstimate(0, 0, 0);
+        var limit = Limit(settings);
+        long total = 0, current = 0;
+        var parts = 1;
+
+        void Add(MergeBlock block, long content)
+        {
+            if (current > 0 && current + block.Open.Length + content + block.Close.Length > limit) { parts++; current = 0; }
+            var open = block.Open;
+            while (true)
+            {
+                var take = Math.Min(content, Room(limit, current + open.Length, block));
+                var length = open.Length + take + block.Close.Length;
+                total += length; current += length; content -= take;
+                if (content == 0) return;
+                parts++; current = 0; open = block.ContinuedOpen;
+            }
+        }
+
+        if (settings.IncludeStructure) Add(Structure(settings), DrawTree(files, settings.RootFolder).Length);
+        foreach (var file in files) Add(File(file, settings), file.CharacterCount);
+
+        // Rough averages: tokenizers differ, code runs at 3 to 4 characters a token and accented text is denser.
+        var nonAscii = files.Sum(x => x.NonAsciiCount);
+        return new MergeEstimate(total, (long)Math.Ceiling((total - nonAscii) / 3.5 + nonAscii / 1.5), parts);
+    }
+
+    public static long Limit(ExportSettings settings) =>
+        settings.Mode == ExportMode.SingleFile ? long.MaxValue : settings.MaxCharactersPerFile;
+
+    /// <summary>Content that still fits in a part. Always positive, so that a very long path cannot stall the split.</summary>
+    public static long Room(long limit, long used, MergeBlock block) => Math.Max(2, limit - used - block.Close.Length);
+
+    private static string RelativePath(FileTreeNode file, string rootFolder) =>
+        Path.GetRelativePath(rootFolder, file.FullPath).Replace(Path.DirectorySeparatorChar, '/');
+
+    private static string Language(string fileName)
+    {
+        var extension = Path.GetExtension(fileName);
+        if (Languages.TryGetValue(extension, out var language)) return language;
+        return extension.Length > 1 && extension.Skip(1).All(char.IsAsciiLetterOrDigit) ? extension[1..].ToLowerInvariant() : "";
+    }
+}

@@ -16,6 +16,10 @@ public partial class FileTreeNode : ObservableObject
     /// <summary>Decoded length of a text file, which differs from <see cref="Length"/> for non-ASCII text.</summary>
     public long CharacterCount { get; set; }
 
+    public long NonAsciiCount { get; set; }
+
+    public int BacktickRun { get; set; }
+
     /// <summary>Binary files are listed but can never be selected.</summary>
     public bool IsBinary { get; set; }
 

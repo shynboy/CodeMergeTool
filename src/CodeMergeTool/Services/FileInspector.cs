@@ -3,10 +3,14 @@ using System.Text;
 
 namespace CodeMergeTool.Services;
 
+/// <param name="BacktickRun">Longest run of backticks, which a Markdown code fence has to exceed.</param>
+public readonly record struct FileFacts(bool IsBinary, long Characters, long NonAsciiCharacters = 0, int BacktickRun = 0);
+
 public static class FileInspector
 {
     private const int SampleSize = 8 * 1024;
     private const long MaxExactCountBytes = 16 * 1024 * 1024;
+    private const int UncheckedBacktickRun = 9;
 
     private static readonly string[] SecretExtensions = [".pem", ".key", ".pfx", ".p12", ".jks", ".keystore"];
     private static readonly string[] SecretNames = ["secrets.json", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".npmrc", ".netrc", ".pgpass"];
@@ -25,25 +29,32 @@ public static class FileInspector
     /// Detects binary content and counts characters the way the export decodes them.
     /// Very large text files report their byte length instead, so that a scan stays quick.
     /// </summary>
-    public static (bool IsBinary, long Characters) Inspect(string path, CancellationToken token)
+    public static FileFacts Inspect(string path, CancellationToken token)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var sample = new byte[SampleSize];
         var read = stream.ReadAtLeast(sample, SampleSize, throwOnEndOfStream: false);
-        if (LooksBinary(sample.AsSpan(0, read))) return (true, 0);
-        if (stream.Length > MaxExactCountBytes) return (false, stream.Length);
+        if (LooksBinary(sample.AsSpan(0, read))) return new FileFacts(true, 0);
+        if (stream.Length > MaxExactCountBytes) return new FileFacts(false, stream.Length, 0, UncheckedBacktickRun);
 
         stream.Position = 0;
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var buffer = new char[16 * 1024];
-        long characters = 0;
+        long characters = 0, nonAscii = 0;
+        int run = 0, longestRun = 0;
         int count;
         while ((count = reader.Read(buffer)) > 0)
         {
             token.ThrowIfCancellationRequested();
             characters += count;
+            foreach (var c in buffer.AsSpan(0, count))
+            {
+                if (c > 127) nonAscii++;
+                run = c == '`' ? run + 1 : 0;
+                if (run > longestRun) longestRun = run;
+            }
         }
-        return (false, characters);
+        return new FileFacts(false, characters, nonAscii, longestRun);
     }
 
     private static bool LooksBinary(ReadOnlySpan<byte> sample)

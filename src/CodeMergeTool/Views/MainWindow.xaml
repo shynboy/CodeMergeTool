@@ -7,9 +7,18 @@
         Background="{DynamicResource WindowBrush}" WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" AllowDrop="True"
         PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop">
+    <Window.Resources>
+        <DataTemplate x:Key="RecentFolder">
+            <Button Style="{StaticResource QuietButton}" Height="30" HorizontalContentAlignment="Left" ToolTip="{Binding}"
+                    Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+            </Button>
+        </DataTemplate>
+    </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="O" Modifiers="Control" Command="{Binding BrowseRootCommand}"/>
         <KeyBinding Key="F5" Command="{Binding ScanCommand}"/>
+        <KeyBinding Key="C" Modifiers="Control+Shift" Command="{Binding CopyCommand}"/>
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportCommand}"/>
     </Window.InputBindings>
     <Grid Margin="12">
@@ -23,17 +32,27 @@
         <!-- Project folder -->
         <Grid Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBox Text="{Binding RootFolder, Mode=OneWay}" IsReadOnly="True" Tag="No project folder chosen" Height="34" Padding="8,8"
                      AutomationProperties.Name="Project folder"/>
             <Button Grid.Column="1" Content="Choose folder" Margin="8,0,0,0" Command="{Binding BrowseRootCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}" ToolTip="Choose a project folder (Ctrl+O)"/>
-            <Button Grid.Column="2" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
+            <ToggleButton x:Name="RecentToggle" Grid.Column="2" Content="Recent" Margin="8,0,0,0" ToolTip="Open a recent project"
+                          IsEnabled="{Binding HasRecentFolders}"
+                          IsHitTestVisible="{Binding IsOpen, ElementName=RecentPopup, Converter={StaticResource InverseBooleanConverter}}"/>
+            <Popup x:Name="RecentPopup" IsOpen="{Binding IsChecked, ElementName=RecentToggle}" PlacementTarget="{Binding ElementName=RecentToggle}" StaysOpen="False"
+                   AllowsTransparency="True" VerticalOffset="4">
+                <Border Style="{StaticResource Panel}" Padding="4" MaxWidth="520" MinWidth="240">
+                    <ItemsControl ItemsSource="{Binding RecentFolders}" ItemTemplate="{StaticResource RecentFolder}" Focusable="False"
+                                  ButtonBase.Click="OnRecentFolderClick"/>
+                </Border>
+            </Popup>
+            <Button Grid.Column="3" Margin="8,0,0,0" Padding="9,0" Command="{Binding ScanCommand}" IsEnabled="{Binding HasProject}"
                     ToolTip="Scan again and keep the current selection (F5)" AutomationProperties.Name="Scan again">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource RefreshIcon}"/>
             </Button>
-            <Button Grid.Column="3" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
+            <Button Grid.Column="4" Margin="8,0,0,0" Padding="9,0" Click="OnToggleTheme"
                     ToolTip="Switch between light and dark" AutomationProperties.Name="Switch theme">
                 <Path Style="{StaticResource IconStyle}" Data="{StaticResource ThemeIcon}"/>
             </Button>
@@ -125,6 +144,10 @@
                         <TextBlock Style="{StaticResource Hint}" TextAlignment="Center" Text="Then pick the files to merge into text for your AI chat."/>
                         <Button Style="{StaticResource PrimaryButton}" Content="Choose folder" HorizontalAlignment="Center" Margin="0,18,0,0" Command="{Binding BrowseRootCommand}"
                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}"/>
+                        <StackPanel Margin="0,28,0,0" Visibility="{Binding HasRecentFolders, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Style="{StaticResource Hint}" Text="Recent projects" Margin="8,0,0,4"/>
+                            <ItemsControl ItemsSource="{Binding RecentFolders}" ItemTemplate="{StaticResource RecentFolder}" Focusable="False"/>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -169,8 +192,15 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,1">
                     <StackPanel Margin="14,12,14,14" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
                         <TextBlock Text="Output" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
-                        <RadioButton Content="One file" Margin="0,8,0,0" IsChecked="{Binding IsMultipleFiles, Converter={StaticResource InverseBooleanConverter}}"/>
-                        <RadioButton Content="Several files with a size limit" IsChecked="{Binding IsMultipleFiles}"/>
+                        <TextBlock Text="Format" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
+                        <WrapPanel>
+                            <RadioButton GroupName="Format" Content="Plain text" Margin="0,0,20,0" IsChecked="{Binding IsMarkdown, Converter={StaticResource InverseBooleanConverter}}"/>
+                            <RadioButton GroupName="Format" Content="Markdown" IsChecked="{Binding IsMarkdown}"/>
+                        </WrapPanel>
+                        <CheckBox Content="Start with the folder structure" Margin="-3,2,0,0" IsChecked="{Binding IncludeStructure}"/>
+                        <TextBlock Text="Size" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
+                        <RadioButton GroupName="Size" Content="One file" IsChecked="{Binding IsMultipleFiles, Converter={StaticResource InverseBooleanConverter}}"/>
+                        <RadioButton GroupName="Size" Content="Several files with a size limit" IsChecked="{Binding IsMultipleFiles}"/>
                         <DockPanel Margin="24,2,0,0" Visibility="{Binding IsMultipleFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBox DockPanel.Dock="Right" Width="90" Text="{Binding MaxCharactersPerFile, UpdateSourceTrigger=PropertyChanged}"
                                      AutomationProperties.Name="Maximum characters per file"/>
@@ -178,7 +208,7 @@
                         </DockPanel>
 
                         <TextBlock Text="File name" Style="{StaticResource FieldLabel}"/>
-                        <TextBox Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Without the .txt extension" AutomationProperties.Name="Output file name"/>
+                        <TextBox Text="{Binding OutputBaseName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Without the extension" AutomationProperties.Name="Output file name"/>
                         <TextBlock Text="Folder" Style="{StaticResource FieldLabel}"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Browse" Margin="6,0,0,0" Padding="10,0" Command="{Binding BrowseOutputCommand}"/>
@@ -199,6 +229,7 @@
 
                         <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="0,16,0,14"/>
                         <TextBlock Text="Leave out" Style="{StaticResource PanelTitle}" HorizontalAlignment="Left"/>
+                        <CheckBox Content="Files ignored by Git (.gitignore)" Margin="-3,8,0,0" IsChecked="{Binding UseGitIgnore}"/>
                         <TextBlock Text="File extensions" Style="{StaticResource FieldLabel}" Margin="0,10,0,5"/>
                         <TextBox Text="{Binding ExcludeExtensions, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" MinHeight="52" AutomationProperties.Name="File extensions to leave out"/>
                         <TextBlock Text="Folder names" Style="{StaticResource FieldLabel}"/>
@@ -249,6 +280,10 @@
                         <TextBlock Text="{Binding TotalCharacters, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
                         <TextBlock Text="characters" Style="{StaticResource Hint}"/>
                     </StackPanel>
+                    <StackPanel MinWidth="80" Margin="0,0,20,0" ToolTip="A rough estimate. Every AI model counts tokens differently.">
+                        <TextBlock Text="{Binding EstimatedTokens}" Style="{StaticResource Figure}"/>
+                        <TextBlock Text="tokens" Style="{StaticResource Hint}"/>
+                    </StackPanel>
                     <StackPanel MinWidth="70" Margin="0,0,20,0">
                         <TextBlock Text="{Binding EstimatedOutputFiles, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
                         <TextBlock Text="output files" Style="{StaticResource Hint}"/>
@@ -263,6 +298,8 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0"
                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <Button Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" MinWidth="100" Height="38" Margin="0,0,8,0"
+                            IsEnabled="{Binding CanExport}" ToolTip="Copy the merged text to paste into a chat (Ctrl+Shift+C)"/>
                     <Button Content="Export" Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" MinWidth="120" Height="38"
                             IsEnabled="{Binding CanExport}" ToolTip="Write the merged files (Ctrl+E)"/>
                 </StackPanel>

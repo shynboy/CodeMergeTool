@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using CodeMergeTool.Models;
+using CodeMergeTool.Services;
 using CodeMergeTool.Themes;
 using CodeMergeTool.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +35,21 @@ public partial class MainWindow : Window
         base.OnPreviewKeyDown(e);
     }
 
-    private void OnToggleTheme(object sender, RoutedEventArgs e) => ThemeManager.Apply(!ThemeManager.IsDark);
+    protected override void OnClosed(EventArgs e)
+    {
+        _viewModel.SaveProject();
+        base.OnClosed(e);
+    }
+
+    private void OnToggleTheme(object sender, RoutedEventArgs e)
+    {
+        ThemeManager.Apply(!ThemeManager.IsDark);
+        var settings = App.Services.GetRequiredService<SettingsStore>();
+        settings.Current.DarkTheme = ThemeManager.IsDark;
+        settings.Save();
+    }
+
+    private void OnRecentFolderClick(object sender, RoutedEventArgs e) => RecentToggle.IsChecked = false;
 
     // Preview events, because text boxes otherwise claim drops for themselves.
     private void OnPreviewDragOver(object sender, DragEventArgs e)

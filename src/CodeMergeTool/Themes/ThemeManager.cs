@@ -12,10 +12,10 @@ public static class ThemeManager
 
     public static bool IsDark { get; private set; }
 
-    public static void ApplySystemTheme()
+    public static bool SystemUsesDark()
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        Apply(key?.GetValue("AppsUseLightTheme") is 0);
+        return key?.GetValue("AppsUseLightTheme") is 0;
     }
 
     public static void Apply(bool dark)

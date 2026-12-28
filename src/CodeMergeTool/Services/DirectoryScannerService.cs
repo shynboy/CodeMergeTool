@@ -12,14 +12,15 @@ public sealed class DirectoryScannerService(ILogger<DirectoryScannerService> log
         {
             var root = new DirectoryInfo(rootPath);
             var rootNode = new FileTreeNode(root.Name, root.FullName, true) { IsExpanded = true };
-            ScanDirectory(root, rootNode, options, cancellationToken);
+            ScanDirectory(root, rootNode, options, options.UseGitIgnore ? GitIgnore.ForRoot(root.FullName) : null, cancellationToken);
             InspectFiles(rootNode, cancellationToken);
             rootNode.RestoreSelection(_ => null);
             return rootNode;
         }, cancellationToken);
     }
 
-    private void ScanDirectory(DirectoryInfo directory, FileTreeNode parent, ScanOptions options, CancellationToken token)
+    private void ScanDirectory(DirectoryInfo directory, FileTreeNode parent, ScanOptions options,
+        GitIgnore? gitIgnore, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -29,6 +30,7 @@ public sealed class DirectoryScannerService(ILogger<DirectoryScannerService> log
                 token.ThrowIfCancellationRequested();
                 if (options.ExcludedExtensions.Contains(file.Extension)) continue;
                 if (options.IsGeneratedOutput?.Invoke(file.FullName) == true) continue;
+                if (gitIgnore?.IsIgnored(file.FullName, isFolder: false) == true) continue;
                 try
                 {
                     parent.AddChild(new FileTreeNode(file.Name, file.FullName, false, file.Length)
@@ -45,9 +47,10 @@ public sealed class DirectoryScannerService(ILogger<DirectoryScannerService> log
                 token.ThrowIfCancellationRequested();
                 if (options.ExcludedFolderNames.Contains(subDirectory.Name)) continue;
                 if (options.IsGeneratedOutput?.Invoke(subDirectory.FullName) == true) continue;
+                if (gitIgnore?.IsIgnored(subDirectory.FullName, isFolder: true) == true) continue;
 
                 var node = new FileTreeNode(subDirectory.Name, subDirectory.FullName, true);
-                ScanDirectory(subDirectory, node, options, token);
+                ScanDirectory(subDirectory, node, options, gitIgnore?.Enter(subDirectory.FullName), token);
                 if (node.Children.Count > 0) parent.AddChild(node);
             }
         }
@@ -63,7 +66,14 @@ public sealed class DirectoryScannerService(ILogger<DirectoryScannerService> log
             MaxDegreeOfParallelism = Environment.ProcessorCount
         }, file =>
         {
-            try { (file.IsBinary, file.CharacterCount) = FileInspector.Inspect(file.FullPath, token); }
+            try
+            {
+                var facts = FileInspector.Inspect(file.FullPath, token);
+                file.IsBinary = facts.IsBinary;
+                file.CharacterCount = facts.Characters;
+                file.NonAsciiCount = facts.NonAsciiCharacters;
+                file.BacktickRun = facts.BacktickRun;
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { logger.LogWarning(ex, "Cannot read file {Path}", file.FullPath); }
         });
