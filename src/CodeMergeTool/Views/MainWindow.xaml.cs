@@ -17,6 +17,7 @@ namespace CodeMergeTool.Views;
 public partial class MainWindow : Window
 {
     private const double ColumnGap = 10;
+    private const double MinWidthForExportTotals = 1100;
     /// <summary>Where the color of a spreading outline starts to fade, as a share of its radius.</summary>
     private const double WaveEdge = 0.7;
     private static readonly TimeSpan WaveTime = TimeSpan.FromMilliseconds(900);
@@ -107,7 +108,9 @@ public partial class MainWindow : Window
     // This listens to the outer grid, because the grid of the columns itself reports a larger width once they overflow.
     private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (e.WidthChanged) SettingsColumn.Width = new GridLength(ColumnWidths.FitSettings(_settingsWidth, e.NewSize.Width - 2 * ColumnGap));
+        if (!e.WidthChanged) return;
+        SettingsColumn.Width = new GridLength(ColumnWidths.FitSettings(_settingsWidth, e.NewSize.Width - 2 * ColumnGap));
+        ExportTotalsArea.Visibility = e.NewSize.Width >= MinWidthForExportTotals ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Gives a total that changed a random color that neither it nor another total has now.</summary>

@@ -22,6 +22,7 @@ dotnet run --project src/CodeMergeTool/CodeMergeTool.csproj
 5. Press **Copy** (Ctrl+Shift+C) and paste into the chat, or **Export** (Ctrl+E) to write files. The arrow between the two lists also exports. When the output is split, each press of **Copy** takes the next ticked part.
 
 - The preview colors code the way VS Code does, for source files and for the code inside output files. Copied and exported text stays plain. A long text appears piece by piece as you scroll.
+- The bottom bar also counts every export and its tokens, for all projects together. The count is kept in `%AppData%\CodeMergeTool\export-totals.json`.
 - Point at the tokens or output files total to outline the places that change it.
 - Drag a handle beside the arrow to share the height between the two lists; double-click it for the usual 7 to 3. The size is kept for the next start.
 - Output is plain text (.txt) or Markdown (.md), starts with the folder structure if you want it, and names files by their path inside the project. With several folders, paths start with the folder name.

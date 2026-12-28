@@ -527,18 +527,20 @@
         <!-- Totals and export -->
         <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,10,0,0" Padding="16,10,12,10">
             <Grid>
+                <Grid.Resources>
+                    <!-- A longer number ends in dots. The tooltip has it in full. -->
+                    <Style x:Key="Figure" TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="18"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="HorizontalAlignment" Value="Left"/>
+                        <Setter Property="MaxWidth" Value="110"/>
+                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                    </Style>
+                </Grid.Resources>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <!-- Only the totals that matter most for a chat, tokens and output files, change color. -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Binding.TargetUpdated="OnFigureChanged">
                     <StackPanel.Resources>
-                        <!-- A longer number ends in dots. The tooltip has it in full. -->
-                        <Style x:Key="Figure" TargetType="TextBlock">
-                            <Setter Property="FontSize" Value="18"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
-                            <Setter Property="HorizontalAlignment" Value="Left"/>
-                            <Setter Property="MaxWidth" Value="110"/>
-                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                        </Style>
                         <Style x:Key="FigureOutline" TargetType="Border" BasedOn="{StaticResource Outline}">
                             <Setter Property="Margin" Value="-9,-6,11,-6"/>
                             <Setter Property="Padding" Value="8,5"/>
@@ -607,12 +609,42 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,16,0">
-                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite"/>
-                    <ProgressBar Margin="0,7,0,0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding IsListingFiles}"
-                                 Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="Progress"/>
-                </StackPanel>
+                <DockPanel Grid.Column="1" Margin="8,0,16,0">
+                    <!-- Hidden in a narrow window, where the messages need the room. -->
+                    <StackPanel x:Name="ExportTotalsArea" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Rectangle Width="1" Fill="{DynamicResource BorderBrush}" Margin="0,2,16,2"/>
+                        <StackPanel Margin="0,0,20,0">
+                            <StackPanel.ToolTip>
+                                <ToolTip>
+                                    <StackPanel MaxWidth="320">
+                                        <TextBlock FontWeight="SemiBold"><Run Text="{Binding ExportTotals.Exports, Mode=OneWay, StringFormat={}{0:N0}}"/> exports so far</TextBlock>
+                                        <TextBlock Text="Every export on this computer, of all projects. Copying does not count." Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </ToolTip>
+                            </StackPanel.ToolTip>
+                            <TextBlock Text="{Binding ExportTotals.Exports, StringFormat={}{0:N0}}" Style="{StaticResource Figure}"/>
+                            <TextBlock Text="exports so far" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                        <StackPanel Margin="0">
+                            <StackPanel.ToolTip>
+                                <ToolTip>
+                                    <StackPanel MaxWidth="320">
+                                        <TextBlock FontWeight="SemiBold"><Run Text="{Binding ExportTotals.Tokens, Mode=OneWay, StringFormat=~{0:N0}}"/> tokens exported</TextBlock>
+                                        <TextBlock Text="A rough estimate of all exports together." Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </ToolTip>
+                            </StackPanel.ToolTip>
+                            <TextBlock Text="{Binding ExportTotals.Tokens, StringFormat=~{0:N0}}" Style="{StaticResource Figure}"/>
+                            <TextBlock Text="tokens exported" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite"/>
+                        <ProgressBar Margin="0,7,0,0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding IsListingFiles}"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="Progress"/>
+                    </StackPanel>
+                </DockPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0"
                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>

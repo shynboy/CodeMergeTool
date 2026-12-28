@@ -33,6 +33,7 @@ public partial class MainViewModel : ObservableObject
     private readonly IExportService _exporter;
     private readonly IClipboardService _clipboard;
     private readonly SettingsStore _settings;
+    private readonly ExportHistory _history;
     private readonly ILogger<MainViewModel> _logger;
     private readonly Dictionary<string, bool> _rememberedSelection = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _operationCts;
@@ -108,6 +109,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string totalSize = "0 B";
     [ObservableProperty] private int estimatedOutputFiles;
     [ObservableProperty] private string copyLabel = "Copy";
+    // Of every project, since the first export on this computer.
+    [ObservableProperty] private ExportTotals exportTotals = new();
     [ObservableProperty] private bool hasNoMatches;
 
     [ObservableProperty] private FileTreeNode? previewNode;
@@ -144,9 +147,10 @@ public partial class MainViewModel : ObservableObject
     }
 
     public MainViewModel(IDirectoryScannerService scanner, IExportService exporter, IClipboardService clipboard,
-        SettingsStore settings, ILogger<MainViewModel> logger)
+        SettingsStore settings, ExportHistory history, ILogger<MainViewModel> logger)
     {
-        _scanner = scanner; _exporter = exporter; _clipboard = clipboard; _settings = settings; _logger = logger;
+        _scanner = scanner; _exporter = exporter; _clipboard = clipboard; _settings = settings; _history = history; _logger = logger;
+        ExportTotals = history.Totals;
         // Before a project is opened, show the choices made for the last one.
         ShowSettings(settings.Current.Projects.FirstOrDefault() ?? new ProjectSettings());
         OutputBaseName = new ProjectSettings().OutputBaseName;
@@ -405,7 +409,10 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var settings = CurrentExportSettings();
+            var tokens = OutputFiles.Where(x => x.IsIncluded).Sum(x => (long)x.Size.Tokens);
             var result = await _exporter.ExportAsync(selected, settings, LeftOutParts(), progress, cts.Token);
+            _history.Add(tokens);
+            ExportTotals = _history.Totals;
             _lastExportFolder = settings.OutputFolder;
             ResultMessage = $"Merged {result.ExportedFiles:N0} files into {result.OutputFiles.Count:N0} output file(s), " +
                             $"{result.CharactersWritten:N0} characters.";

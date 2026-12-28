@@ -22,6 +22,7 @@ public sealed class MainViewModelTests : IDisposable
         new ExportService(NullLogger<ExportService>.Instance),
         _clipboard,
         new SettingsStore(NullLogger<SettingsStore>.Instance, Path.Combine(_settingsFolder, "settings.json")),
+        new ExportHistory(NullLogger<ExportHistory>.Instance, Path.Combine(_settingsFolder, "export-totals.json")),
         NullLogger<MainViewModel>.Instance);
 
     public void Dispose()
@@ -339,6 +340,35 @@ public sealed class MainViewModelTests : IDisposable
         _viewModel.PartCount = 3;
         Assert.Equal("f0.cs", _viewModel.PreviewTitle);
         Assert.NotEqual("", _viewModel.PreviewContent);
+    }
+
+    [Fact]
+    public async Task ExportTotalsAddUpOverWindowsAndSessions()
+    {
+        for (var i = 0; i < 4; i++) Write($"f{i}.cs", new string('x', 4000));
+        await _viewModel.OpenFoldersAsync(_root);
+        Assert.Equal(new ExportTotals(), _viewModel.ExportTotals);
+        var other = CreateViewModel();
+        await other.OpenFoldersAsync(_root);
+
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        var once = _viewModel.ExportTotals;
+        Assert.Equal(1, once.Exports);
+        Assert.Equal(_viewModel.OutputFiles.Sum(x => (long)x.Size.Tokens), once.Tokens);
+
+        // Only ticked output files are written, so only they count.
+        other.Mode = ExportMode.FixedCount;
+        other.PartCount = 2;
+        other.OutputFiles[0].IsIncluded = false;
+        await other.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(new ExportTotals(2, once.Tokens + other.OutputFiles[1].Size.Tokens), other.ExportTotals);
+        Assert.Equal(other.ExportTotals, CreateViewModel().ExportTotals);
+
+        await _viewModel.CopyCommand.ExecuteAsync(null);
+        File.WriteAllText(Path.Combine(_settingsFolder, "export-totals.json"), "{ broken");
+        await _viewModel.ExportCommand.ExecuteAsync(null);
+        Assert.Equal(2, _viewModel.ExportTotals.Exports);
+        Assert.Equal(_viewModel.ExportTotals, CreateViewModel().ExportTotals);
     }
 
     [Fact]
