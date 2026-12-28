@@ -146,6 +146,7 @@ public sealed class MainViewModelTests : IDisposable
 
         await _viewModel.ShowContentAsync(Node("a.cs"));
         Assert.Equal("class A {}", _viewModel.PreviewContent);
+        Assert.Equal(_viewModel.PreviewNode!.FullPath, _viewModel.StatusMessage);
 
         await _viewModel.ShowContentAsync(Node("icon.ico"));
         Assert.Equal("", _viewModel.PreviewContent);

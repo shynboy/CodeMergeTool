@@ -676,6 +676,7 @@ public partial class MainViewModel : ObservableObject
         HighlightOutputFiles();
         if (PreviewNode is null) return;
 
+        if (!IsBusy) StatusMessage = PreviewNode.FullPath;
         PreviewDetails = node!.IsBinary ? node.SizeText : $"{node.SizeText}, {node.CharacterCount:N0} characters";
         if (node.IsBinary) { PreviewNotice = "Binary file. It cannot be merged as text."; return; }
         try
