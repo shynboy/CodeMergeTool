@@ -5,6 +5,11 @@ public sealed class AppSettings
     /// <summary>Null follows the Windows setting.</summary>
     public bool? DarkTheme { get; set; }
 
+    /// <summary>Part of the left column that the import files take; the output files get the rest.</summary>
+    public double ImportFilesShare { get; set; } = DefaultImportFilesShare;
+
+    public const double DefaultImportFilesShare = 0.7;
+
     /// <summary>Most recently opened first.</summary>
     public List<ProjectSettings> Projects { get; set; } = [];
 }

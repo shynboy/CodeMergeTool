@@ -13,11 +13,13 @@ namespace CodeMergeTool.Views;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly SettingsStore _settings = App.Services.GetRequiredService<SettingsStore>();
 
     public MainWindow()
     {
         InitializeComponent();
         DataContext = _viewModel = App.Services.GetRequiredService<MainViewModel>();
+        ShareFileRows(_settings.Current.ImportFilesShare);
         _viewModel.RevealRequested += ScrollTreeTo;
         _viewModel.OutputRevealRequested += ScrollOutputListTo;
         _viewModel.PositionRequested += ScrollContentTo;
@@ -42,16 +44,27 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        // Dragging changes the star values of both rows.
+        _settings.Current.ImportFilesShare = ImportRow.Height.Value / (ImportRow.Height.Value + OutputRow.Height.Value);
         _viewModel.SaveProject();
+        _settings.Save();
         base.OnClosed(e);
     }
+
+    private void ShareFileRows(double importShare)
+    {
+        var share = Math.Clamp(importShare, 0.1, 0.9);
+        ImportRow.Height = new GridLength(share, GridUnitType.Star);
+        OutputRow.Height = new GridLength(1 - share, GridUnitType.Star);
+    }
+
+    private void OnResetFileRows(object sender, MouseButtonEventArgs e) => ShareFileRows(AppSettings.DefaultImportFilesShare);
 
     private void OnToggleTheme(object sender, RoutedEventArgs e)
     {
         ThemeManager.Apply(!ThemeManager.IsDark);
-        var settings = App.Services.GetRequiredService<SettingsStore>();
-        settings.Current.DarkTheme = ThemeManager.IsDark;
-        settings.Save();
+        _settings.Current.DarkTheme = ThemeManager.IsDark;
+        _settings.Save();
     }
 
     private void OnRecentFolderClick(object sender, RoutedEventArgs e) => RecentToggle.IsChecked = false;

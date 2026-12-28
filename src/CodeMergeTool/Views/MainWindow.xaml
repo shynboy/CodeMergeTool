@@ -60,7 +60,7 @@
 
             <!-- Files -->
             <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="7*"/><RowDefinition Height="36"/><RowDefinition Height="3*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition x:Name="ImportRow" MinHeight="200"/><RowDefinition Height="36"/><RowDefinition x:Name="OutputRow" MinHeight="96"/></Grid.RowDefinitions>
                 <Border Style="{StaticResource Panel}">
                     <Grid>
                         <DockPanel Visibility="{Binding HasProject, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -223,6 +223,22 @@
                     </Grid>
                 </Border>
 
+                <!-- Drag to share the height; the arrow lies on top of the handle. -->
+                <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                              MouseDoubleClick="OnResetFileRows" ToolTip="Drag to resize. Double-click for the usual size." AutomationProperties.Name="Resize import and output files"
+                              FocusVisualStyle="{StaticResource FocusRing}">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <Border x:Name="Grip" Width="132" Height="4" CornerRadius="2" Background="{DynamicResource ScrollBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger>
+                                <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
                 <!-- The files above become the files below. -->
                 <Button Grid.Row="1" Style="{StaticResource RoundButton}" HorizontalAlignment="Center" VerticalAlignment="Center" Command="{Binding ExportCommand}"
                         IsEnabled="{Binding CanExport}" ToolTip="Export: write the merged files (Ctrl+E)" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Export the selected files">
@@ -457,8 +473,13 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0"
                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                    <Button Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" MinWidth="100" Height="38" Margin="0,0,8,0"
-                            IsEnabled="{Binding CanExport}" ToolTip="Copy the merged text to paste into a chat (Ctrl+Shift+C)"/>
+                    <Button Command="{Binding CopyCommand}" MinWidth="100" Height="38" Margin="0,0,8,0" AutomationProperties.Name="{Binding CopyLabel}"
+                            IsEnabled="{Binding CanExport}" ToolTip="Copy the merged text to paste into a chat (Ctrl+Shift+C)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource IconStyle}" Data="{StaticResource CopyIcon}" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button Content="Export" Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" MinWidth="120" Height="38"
                             IsEnabled="{Binding CanExport}" ToolTip="Write the merged files (Ctrl+E)"/>
                 </StackPanel>
